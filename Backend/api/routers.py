@@ -4,13 +4,34 @@ from typing import List, Optional, Dict, Any
 from Business.validators.compatibility_validator import CompatibilityValidator
 from Business.services.approval_service import ApprovalService
 
-router = APIRouter(prefix="/api/v1", tags=["Acquisition & Business Rules"])
+router = APIRouter(tags=["Acquisition & Business Rules"])
+
+# Arkadaşının HTML'deki <option value="..."> değerleriyle birebir eşleşen katalog
+MOCK_CATALOG: Dict[str, Dict[str, Any]] = {
+    "cpu_1": {"type": "CPU", "name": "AMD Ryzen 7 7845HS", "socket_type": "AM5", "memory_type": "DDR5", "tdp_watt": 65, "price": 450.0},
+    "cpu_2": {"type": "CPU", "name": "Intel Core i7-13700K", "socket_type": "LGA1700", "memory_type": "DDR5", "tdp_watt": 125, "price": 410.0},
+    "mb_1": {"type": "MOTHERBOARD", "name": "MSI MAG B650 TOMAHAWK", "socket_type": "AM5", "memory_type": "DDR5", "max_memory_gb": 128, "storage_interface": "NVMe,SATA", "tdp_watt": 40, "price": 220.0},
+    "mb_2": {"type": "MOTHERBOARD", "name": "ASUS TUF GAMING Z790", "socket_type": "LGA1700", "memory_type": "DDR5", "max_memory_gb": 128, "storage_interface": "NVMe,SATA", "tdp_watt": 50, "price": 260.0},
+    "mb_3": {"type": "MOTHERBOARD", "name": "Gigabyte B450M S2H", "socket_type": "AM4", "memory_type": "DDR4", "max_memory_gb": 64, "storage_interface": "NVMe,SATA", "tdp_watt": 35, "price": 90.0},
+    "ram_1": {"type": "RAM", "name": "Corsair Vengeance 32GB (2x16GB) DDR5 6000MHz", "memory_type": "DDR5", "memory_capacity_gb": 32, "tdp_watt": 10, "price": 130.0},
+    "ram_2": {"type": "RAM", "name": "Kingston Fury Beast 16GB DDR4 3200MHz", "memory_type": "DDR4", "memory_capacity_gb": 16, "tdp_watt": 8, "price": 55.0},
+    "psu_1": {"type": "PSU", "name": "Corsair RM850x 850W 80+ Gold", "tdp_watt": 850, "price": 150.0},
+    "psu_2": {"type": "PSU", "name": "FSP Hydro 500W 80+ Bronze", "tdp_watt": 500, "price": 65.0},
+}
+
+SAVED_REQUESTS: List[Dict[str, Any]] = []
 
 
-# --- REQUEST / RESPONSE SCHEMAS FOR ENDPOINTS ---
+# Arkadaşının wizard.js dosyasındaki requestData formatıyla birebir aynı şema
+class FrontendRequestPayload(BaseModel):
+    cpu: str
+    motherboard: str
+    ram: str
+    psu: str
+
 
 class ComponentInput(BaseModel):
-    type: str = Field(..., example="CPU", description="CPU, MOTHERBOARD, RAM, STORAGE, GPU, PSU")
+    type: str = Field(..., example="CPU")
     name: str = Field(..., example="Intel Core i7-13700K")
     socket_type: Optional[str] = Field(None, example="LGA1700")
     memory_type: Optional[str] = Field(None, example="DDR5")
@@ -46,27 +67,72 @@ class ProcessApprovalRequest(BaseModel):
     comment: Optional[str] = Field(None, example="Approved for Q4 engineering budget.")
 
 
-# --- API ENDPOINTS ---
+# --- ARKADAŞININ FRONTEND'İNİN BEKLEDİĞİ UÇLAR ---
 
-@router.post("/validate-compatibility", summary="Check Hardware Compatibility Rules")
+@router.post("/api/requests", summary="Create Request from Frontend (wizard.js format)")
+def create_request_from_frontend(payload: FrontendRequestPayload):
+    selected_ids = [payload.cpu, payload.motherboard, payload.ram, payload.psu]
+    components = []
+    total_cost = 0.0
+
+    for cid in selected_ids:
+        if cid not in MOCK_CATALOG:
+            raise HTTPException(status_code=400, detail=f"Invalid component ID: {cid}")
+        item = MOCK_CATALOG[cid].copy()
+        item["quantity"] = 1
+        components.append(item)
+        total_cost += item["price"]
+
+    # 1. Donanım Uyumluluk Kuralı Denetimi
+    validation = CompatibilityValidator.validate_build(components)
+    if not validation["is_valid"]:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "status": "error",
+                "message": "Hardware compatibility check failed.",
+                "errors": validation["errors"]
+            }
+        )
+
+    # 2. Bütçe Onay İş Akışı Oluşturma
+    approval_steps = ApprovalService.generate_approval_steps(total_cost)
+
+    new_request = {
+        "id": len(SAVED_REQUESTS) + 1,
+        "cpu": payload.cpu,
+        "motherboard": payload.motherboard,
+        "ram": payload.ram,
+        "psu": payload.psu,
+        "components": [c["name"] for c in components],
+        "total_estimated_cost": total_cost,
+        "status": "pending_approval",
+        "approval_steps": approval_steps
+    }
+    SAVED_REQUESTS.append(new_request)
+
+    return {
+        "status": "success",
+        "message": "Request created and routed for budget approval.",
+        "data": new_request
+    }
+
+
+@router.get("/api/requests", summary="Get All Requests")
+def get_all_requests():
+    return SAVED_REQUESTS
+
+
+# --- MEVCUT V1 ENDPOINT'LERİ ---
+
+@router.post("/api/v1/validate-compatibility", summary="Check Hardware Compatibility Rules")
 def validate_hardware_compatibility(payload: CompatibilityCheckRequest):
-    """
-    Validates CPU-Motherboard socket, RAM generation/capacity,
-    Storage interface (NVMe/SATA), and PSU wattage rules.
-    """
     component_dicts = [comp.model_dump() for comp in payload.components]
-    result = CompatibilityValidator.validate_build(component_dicts)
-    return result
+    return CompatibilityValidator.validate_build(component_dicts)
 
 
-@router.post("/approval-workflow/preview", summary="Generate Multi-Stage Approval Chain by Budget")
+@router.post("/api/v1/approval-workflow/preview", summary="Generate Multi-Stage Approval Chain by Budget")
 def preview_approval_workflow(payload: ApprovalPlanRequest):
-    """
-    Generates required approval stages based on total estimated budget:
-    - <= $1,500: dept_manager
-    - <= $5,000: dept_manager -> finance_manager
-    - > $5,000: dept_manager -> finance_manager -> director
-    """
     try:
         steps = ApprovalService.generate_approval_steps(payload.total_budget)
         return {
@@ -78,21 +144,17 @@ def preview_approval_workflow(payload: ApprovalPlanRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/approval-workflow/process", summary="Process Active Approval Step")
+@router.post("/api/v1/approval-workflow/process", summary="Process Active Approval Step")
 def process_approval_step(payload: ProcessApprovalRequest):
-    """
-    Approves or rejects the currently active ('pending') step in the workflow.
-    """
     try:
         step_dicts = [s.model_dump() for s in payload.steps]
-        result = ApprovalService.process_approval(
+        return ApprovalService.process_approval(
             steps=step_dicts,
             approver_id=payload.approver_id,
             approver_role=payload.approver_role,
             approved=payload.approved,
             comment=payload.comment
         )
-        return result
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
