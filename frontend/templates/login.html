@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Giriş Yap - ÇÜ Acquisition System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="bg-light d-flex align-items-center vh-100">
+
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow border-0">
+                <div class="card-header bg-dark text-white text-center py-3">
+                    <h5 class="mb-0">ÇÜ | Computer Acquisition System</h5>
+                    <small class="text-secondary">Kurumsal Donanım Talep ve Onay Portalı</small>
+                </div>
+                <div class="card-body p-4">
+                    <form id="loginForm">
+                        <div class="mb-3">
+                            <label for="emailInput" class="form-label fw-semibold">Kurumsal E-posta</label>
+                            <input type="email" class="form-control" id="emailInput" value="mehmet.yilmaz@cu.edu.tr" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="roleSelect" class="form-label fw-semibold">Sistem Rolü (Demo Seçimi)</label>
+                            <select class="form-select" id="roleSelect" required>
+                                <option value="Talep Eden (Requester)">Talep Eden Personel (Requester)</option>
+                                <option value="Satın Alma (Procurement)">Satın Alma Uzmanı (Teklif Girişi)</option>
+                                <option value="IT Systems Lead (1. Onay)">IT Systems Lead (1. Aşama Teknik Onay)</option>
+                                <option value="Department Manager (2. Onay)">Birim Müdürü (2. Aşama Bütçe Onayı)</option>
+                                <option value="Finance Director (3. Onay)">Finans Direktörü (≥ 250.000 ₺)</option>
+                                <option value="General Manager (4. Onay)">Genel Müdür (≥ 1.000.000 ₺)</option>
+                            </select>
+                        </div>
+                        <div class="mb-4">
+                            <label for="passwordInput" class="form-label fw-semibold">Şifre</label>
+                            <input type="password" class="form-control" id="passwordInput" value="123456" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-semibold">Sisteme Giriş Yap</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const role = document.getElementById('roleSelect').value;
+        localStorage.setItem('userRole', role);
+        
+        if (role.includes('Talep Eden')) {
+            window.location.href = '/configurator';
+        } else {
+            window.location.href = '/dashboard';
+        }
+    });
+</script>
+</body>
+</html>

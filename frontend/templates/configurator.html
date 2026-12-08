@@ -1,82 +1,145 @@
 {% extends "base.html" %}
 
-{% block title %}PC Toplama Sihirbazı - {% endblock %}
+{% block title %}PC Toplama Sihirbazı - ÇÜ{% endblock %}
 
 {% block content %}
-<div class="row mt-4">
+<div class="row">
     <!-- Sol Taraf: Donanım Seçim Formu -->
-    <div class="col-md-8">
+    <div class="col-lg-8">
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-primary text-white">
-                <h5 class="mb-0">Yeni Donanım Talebi Oluştur</h5>
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Yeni Donanım Konfigürasyonu & Talebi</h5>
+                <span class="badge bg-primary">Adım 1: Bileşen Seçimi</span>
             </div>
             <div class="card-body">
                 <form id="configuratorForm">
-                    <!-- İşlemci Seçimi -->
+                    <div class="row mb-3">
+                        <div class="col-md-8">
+                            <label for="requestTitle" class="form-label fw-bold">Talep Başlığı / Departman</label>
+                            <input type="text" class="form-control" id="requestTitle" placeholder="Örn: Bilgisayar Mühendisliği Lab - 5 Adet İş İstasyonu" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="quantityInput" class="form-label fw-bold">Sistem Adedi</label>
+                            <input type="number" class="form-control" id="quantityInput" value="1" min="1" max="100" required>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <!-- CPU -->
                     <div class="mb-3">
-                        <label for="cpuSelect" class="form-label fw-bold">İşlemci (CPU)</label>
-                        <select class="form-select" id="cpuSelect">
+                        <label for="cpuSelect" class="form-label fw-bold">1. İşlemci (CPU)</label>
+                        <select class="form-select" id="cpuSelect" required>
                             <option value="">İşlemci Seçin...</option>
-                            <option value="cpu_1" data-socket="AM5">AMD Ryzen 7 7845HS (Soket: AM5)</option>
-                            <option value="cpu_2" data-socket="LGA1700">Intel Core i7-13700K (Soket: LGA1700)</option>
+                            <option value="cpu_1" data-socket="AM5" data-tdp="120" data-price="14500">AMD Ryzen 7 7800X3D (Soket: AM5 | TDP: 120W) - 14.500 ₺</option>
+                            <option value="cpu_2" data-socket="LGA1700" data-tdp="125" data-price="15200">Intel Core i7-13700K (Soket: LGA1700 | TDP: 125W) - 15.200 ₺</option>
+                            <option value="cpu_3" data-socket="AM4" data-tdp="65" data-price="6200">AMD Ryzen 5 5600 (Soket: AM4 | TDP: 65W) - 6.200 ₺</option>
                         </select>
                     </div>
-                    
-                    <!-- Anakart Seçimi -->
+
+                    <!-- Anakart -->
                     <div class="mb-3">
-                        <label for="mbSelect" class="form-label fw-bold">Anakart</label>
-                        <select class="form-select" id="mbSelect" disabled>
+                        <label for="mbSelect" class="form-label fw-bold">2. Anakart (Motherboard)</label>
+                        <select class="form-select" id="mbSelect" disabled required>
                             <option value="">Önce İşlemci Seçin...</option>
-                            <option value="mb_1" data-socket="AM5" data-ram="DDR5">MSI MAG B650 TOMAHAWK (AM5 - DDR5)</option>
-                            <option value="mb_2" data-socket="LGA1700" data-ram="DDR5">ASUS TUF GAMING Z790 (LGA1700 - DDR5)</option>
-                            <option value="mb_3" data-socket="AM4" data-ram="DDR4">Gigabyte B450M S2H (AM4 - DDR4)</option>
+                            <option value="mb_1" data-socket="AM5" data-ram="DDR5" data-maxram="128" data-form="ATX" data-m2="3" data-price="8500">MSI MAG B650 TOMAHAWK (AM5 | DDR5 | Max 128GB | ATX | 3x M.2) - 8.500 ₺</option>
+                            <option value="mb_2" data-socket="LGA1700" data-ram="DDR5" data-maxram="192" data-form="ATX" data-m2="4" data-price="11200">ASUS TUF GAMING Z790 (LGA1700 | DDR5 | Max 192GB | ATX | 4x M.2) - 11.200 ₺</option>
+                            <option value="mb_3" data-socket="AM4" data-ram="DDR4" data-maxram="64" data-form="Micro-ATX" data-m2="1" data-price="3200">Gigabyte B450M S2H (AM4 | DDR4 | Max 64GB | Micro-ATX | 1x M.2) - 3.200 ₺</option>
                         </select>
                     </div>
 
-                    <!-- RAM Seçimi -->
+                    <!-- RAM -->
                     <div class="mb-3">
-                        <label for="ramSelect" class="form-label fw-bold">RAM Bellek</label>
-                        <select class="form-select" id="ramSelect">
+                        <label for="ramSelect" class="form-label fw-bold">3. RAM Bellek</label>
+                        <select class="form-select" id="ramSelect" required>
                             <option value="">RAM Seçin...</option>
-                            <option value="ram_1" data-type="DDR5">Corsair Vengeance 32GB (2x16GB) DDR5 6000MHz</option>
-                            <option value="ram_2" data-type="DDR4">Kingston Fury Beast 16GB DDR4 3200MHz</option>
+                            <option value="ram_1" data-type="DDR5" data-cap="32" data-price="4800">Corsair Vengeance 32GB (2x16GB) DDR5 6000MHz - 4.800 ₺</option>
+                            <option value="ram_2" data-type="DDR5" data-cap="128" data-price="18500">Kingston Fury 128GB (4x32GB) DDR5 5600MHz - 18.500 ₺</option>
+                            <option value="ram_3" data-type="DDR4" data-cap="16" data-price="1900">Kingston Fury Beast 16GB (2x8GB) DDR4 3200MHz - 1.900 ₺</option>
                         </select>
                     </div>
 
-                    <!-- Güç Kaynağı Seçimi -->
+                    <!-- GPU -->
+                    <div class="mb-3">
+                        <label for="gpuSelect" class="form-label fw-bold">4. Ekran Kartı (GPU)</label>
+                        <select class="form-select" id="gpuSelect" required>
+                            <option value="">Ekran Kartı Seçin...</option>
+                            <option value="gpu_0" data-tdp="0" data-price="0">Dahili Grafik Birimi (Harici GPU Yok - 0W) - 0 ₺</option>
+                            <option value="gpu_1" data-tdp="115" data-price="13500">NVIDIA RTX 4060 8GB (TDP: 115W) - 13.500 ₺</option>
+                            <option value="gpu_2" data-tdp="320" data-price="36000">NVIDIA RTX 4080 Super 16GB (TDP: 320W) - 36.000 ₺</option>
+                        </select>
+                    </div>
+
+                    <!-- Depolama -->
+                    <div class="mb-3">
+                        <label for="storageSelect" class="form-label fw-bold">5. Depolama (Storage)</label>
+                        <select class="form-select" id="storageSelect" required>
+                            <option value="">Depolama Seçin...</option>
+                            <option value="st_1" data-interface="M2" data-count="1" data-tdp="8" data-price="3100">Samsung 980 PRO 1TB NVMe M.2 (1 Slot) - 3.100 ₺</option>
+                            <option value="st_2" data-interface="M2" data-count="2" data-tdp="15" data-price="6200">2x Samsung 980 PRO 1TB NVMe M.2 (2 Slot) - 6.200 ₺</option>
+                        </select>
+                    </div>
+
+                    <!-- Kasa -->
+                    <div class="mb-3">
+                        <label for="caseSelect" class="form-label fw-bold">6. Bilgisayar Kasası (Case)</label>
+                        <select class="form-select" id="caseSelect" required>
+                            <option value="">Kasa Seçin...</option>
+                            <option value="case_1" data-forms="ATX,Micro-ATX,Mini-ITX" data-price="3400">NZXT H5 Flow Mid-Tower (ATX / Micro-ATX / Mini-ITX) - 3.400 ₺</option>
+                            <option value="case_2" data-forms="Micro-ATX,Mini-ITX" data-price="2100">Cooler Master MasterBox Q300L (Sadece Micro-ATX / Mini-ITX) - 2.100 ₺</option>
+                        </select>
+                    </div>
+
+                    <!-- PSU -->
                     <div class="mb-4">
-                        <label for="psuSelect" class="form-label fw-bold">Güç Kaynağı (PSU)</label>
-                        <select class="form-select" id="psuSelect">
+                        <label for="psuSelect" class="form-label fw-bold">7. Güç Kaynağı (PSU)</label>
+                        <select class="form-select" id="psuSelect" required>
                             <option value="">Güç Kaynağı Seçin...</option>
-                            <option value="psu_1" data-watt="850">Corsair RM850x 850W 80+ Gold</option>
-                            <option value="psu_2" data-watt="500">FSP Hydro 500W 80+ Bronze</option>
+                            <option value="psu_1" data-watt="850" data-price="5200">Corsair RM850x 850W 80+ Gold - 5.200 ₺</option>
+                            <option value="psu_2" data-watt="650" data-price="3100">MSI MAG A650BN 650W 80+ Bronze - 3.100 ₺</option>
+                            <option value="psu_3" data-watt="400" data-price="1400">Standart 400W Ofis PSU - 1.400 ₺</option>
                         </select>
                     </div>
 
-                    <div class="d-grid gap-2">
-                        <button type="button" class="btn btn-warning" id="checkRulesBtn">Uyumluluğu Kontrol Et</button>
-                        <button type="submit" class="btn btn-success" id="submitBtn" disabled>Talebi Onaya Gönder</button>
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <button type="button" class="btn btn-warning fw-semibold px-4" id="checkRulesBtn">Uyumluluk Kurallarını Denetle</button>
+                        <button type="submit" class="btn btn-success fw-semibold px-4" id="submitBtn" disabled>Talebi Oluştur ve Gönder</button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
 
-    <!-- Sağ Taraf: Uyumluluk Durumu (Rule Engine Çıktısı) -->
-    <div class="col-md-4">
+    <!-- Sağ Taraf: Business Rules Engine & Bütçe Özeti -->
+    <div class="col-lg-4 mt-4 mt-lg-0">
         <div class="card shadow-sm border-0 sticky-top" style="top: 20px;">
             <div class="card-header bg-dark text-white">
-                <h5 class="mb-0">Sistem Durumu</h5>
+                <h5 class="mb-0">Business Rules Engine (BRE)</h5>
             </div>
             <div class="card-body">
-                <div id="statusAlert" class="alert alert-secondary">
-                    Donanım seçimi bekleniyor...
+                <div id="statusAlert" class="alert alert-secondary mb-3">
+                    Parçaları seçip "Uyumluluk Kurallarını Denetle" butonuna basın.
                 </div>
-                <ul class="list-group list-group-flush" id="ruleList">
-                    <li class="list-group-item text-muted" id="rule-socket"><small>🔄 Soket Uyumluluğu: Bekleniyor</small></li>
-                    <li class="list-group-item text-muted" id="rule-ram"><small>🔄 RAM Uyumluluğu: Bekleniyor</small></li>
-                    <li class="list-group-item text-muted" id="rule-power"><small>🔄 Güç Yeterliliği: Bekleniyor</small></li>
+
+                <ul class="list-group list-group-flush mb-3" id="ruleList">
+                    <li class="list-group-item px-0" id="rule-socket"><small>🔄 1. CPU - Anakart Soketi: Bekleniyor</small></li>
+                    <li class="list-group-item px-0" id="rule-ram"><small>🔄 2. RAM Tipi & Kapasite: Bekleniyor</small></li>
+                    <li class="list-group-item px-0" id="rule-power"><small>🔄 3. PSU Güç Formülü: Bekleniyor</small></li>
+                    <li class="list-group-item px-0" id="rule-storage"><small>🔄 4. Depolama Slotu: Bekleniyor</small></li>
+                    <li class="list-group-item px-0" id="rule-case"><small>🔄 5. Kasa Form Faktörü (Uyarı): Bekleniyor</small></li>
                 </ul>
+
+                <div class="bg-light p-3 rounded border">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">Birim Sistem Tutarı:</span>
+                        <span class="fw-bold" id="unitPriceText">0 ₺</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Tahmini Toplam Bütçe:</span>
+                        <span class="fw-bold text-primary fs-5" id="totalPriceText">0 ₺</span>
+                    </div>
+                    <small class="text-muted d-block" id="approvalRouteHint">Onay Rotası: Hesaplanmadı</small>
+                </div>
             </div>
         </div>
     </div>
@@ -84,6 +147,5 @@
 {% endblock %}
 
 {% block scripts %}
-<!-- Dinamik mantığı çalıştıracak JavaScript dosyamız -->
-<script src="{{ url_for('static', filename='js/wizard.js') }}"></script>
+<script src="/static/js/wizard.js"></script>
 {% endblock %}
