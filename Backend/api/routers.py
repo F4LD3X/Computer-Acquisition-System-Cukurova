@@ -6,7 +6,7 @@ from Business.services.approval_service import ApprovalService
 
 router = APIRouter(tags=["Acquisition & Business Rules"])
 
-# Arkadaşının HTML'deki <option value="..."> değerleriyle birebir eşleşen katalog
+# HTML <option value="..."> 
 MOCK_CATALOG: Dict[str, Dict[str, Any]] = {
     "cpu_1": {"type": "CPU", "name": "AMD Ryzen 7 7845HS", "socket_type": "AM5", "memory_type": "DDR5", "tdp_watt": 65, "price": 450.0},
     "cpu_2": {"type": "CPU", "name": "Intel Core i7-13700K", "socket_type": "LGA1700", "memory_type": "DDR5", "tdp_watt": 125, "price": 410.0},
@@ -22,7 +22,6 @@ MOCK_CATALOG: Dict[str, Dict[str, Any]] = {
 SAVED_REQUESTS: List[Dict[str, Any]] = []
 
 
-# Arkadaşının wizard.js dosyasındaki requestData formatıyla birebir aynı şema
 class FrontendRequestPayload(BaseModel):
     cpu: str
     motherboard: str
@@ -67,7 +66,6 @@ class ProcessApprovalRequest(BaseModel):
     comment: Optional[str] = Field(None, example="Approved for Q4 engineering budget.")
 
 
-# --- ARKADAŞININ FRONTEND'İNİN BEKLEDİĞİ UÇLAR ---
 
 @router.post("/api/requests", summary="Create Request from Frontend (wizard.js format)")
 def create_request_from_frontend(payload: FrontendRequestPayload):

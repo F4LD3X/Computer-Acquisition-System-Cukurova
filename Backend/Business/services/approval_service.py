@@ -8,7 +8,7 @@ class ApprovalService:
     Designed to be decoupled from database models until DB schema is finalized.
     """
 
-    # Budget thresholds (can be adjusted to fit company/institution policy)
+    # Budget thresholds
     TIER_1_LIMIT = 1500.0
     TIER_2_LIMIT = 5000.0
 

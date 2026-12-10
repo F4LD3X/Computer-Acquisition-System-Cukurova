@@ -43,7 +43,7 @@ class CompatibilityValidator:
                     f"is incompatible with Motherboard ({mb.get('name')} - {mb.get('socket_type')})."
                 )
 
-        # 3. RAM Generation (DDR4 / DDR5) and Capacity Compatibility
+        # 3. RAM Generation and Capacity Compatibility
         if rams:
             ram_types = set(r.get("memory_type") for r in rams if r.get("memory_type"))
             if len(ram_types) > 1:
