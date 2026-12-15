@@ -18,6 +18,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+from api.routers_db import router as db_router
+app.include_router(db_router)
 app.include_router(api_router)
 
 
