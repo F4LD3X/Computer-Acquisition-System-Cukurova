@@ -21,19 +21,18 @@
                     <form id="loginForm">
                         <div class="mb-3">
                             <label for="emailInput" class="form-label fw-semibold">Kurumsal E-posta</label>
-                            <input type="email" class="form-control" id="emailInput" value="mehmet.yilmaz@cu.edu.tr" required>
+                            <input type="email" class="form-control" id="emailInput" value="mehmet.yilmaz@cu.edu.tr" list="demoUsers" required>
+                            <!-- Demo kullanıcılar (rol veritabanından geliyor) -->
+                            <datalist id="demoUsers">
+                                <option value="mehmet.yilmaz@cu.edu.tr">Talep Eden (Requester)</option>
+                                <option value="satinalma@cu.edu.tr">Satın Alma (Procurement)</option>
+                                <option value="it.lead@cu.edu.tr">IT Systems Lead (1. Onay)</option>
+                                <option value="bm.mudur@cu.edu.tr">Birim Müdürü (2. Onay)</option>
+                                <option value="finans@cu.edu.tr">Finans Direktörü (3. Onay)</option>
+                                <option value="genel.mudur@cu.edu.tr">Genel Müdür (4. Onay)</option>
+                            </datalist>
                         </div>
-                        <div class="mb-3">
-                            <label for="roleSelect" class="form-label fw-semibold">Sistem Rolü (Demo Seçimi)</label>
-                            <select class="form-select" id="roleSelect" required>
-                                <option value="Talep Eden (Requester)">Talep Eden Personel (Requester)</option>
-                                <option value="Satın Alma (Procurement)">Satın Alma Uzmanı (Teklif Girişi)</option>
-                                <option value="IT Systems Lead (1. Onay)">IT Systems Lead (1. Aşama Teknik Onay)</option>
-                                <option value="Department Manager (2. Onay)">Birim Müdürü (2. Aşama Bütçe Onayı)</option>
-                                <option value="Finance Director (3. Onay)">Finans Direktörü (≥ 250.000 ₺)</option>
-                                <option value="General Manager (4. Onay)">Genel Müdür (≥ 1.000.000 ₺)</option>
-                            </select>
-                        </div>
+                        <div id="loginError" class="alert alert-danger py-2 d-none"></div>
                         <div class="mb-4">
                             <label for="passwordInput" class="form-label fw-semibold">Şifre</label>
                             <input type="password" class="form-control" id="passwordInput" value="123456" required>
@@ -46,16 +45,39 @@
     </div>
 </div>
 
+<script src="/static/js/api.js"></script>
 <script>
-    document.getElementById('loginForm').addEventListener('submit', (e) => {
+    // Rol isimleri (veritabanındaki app_user.role -> ekranda görünen)
+    const roleNames = {
+        REQUESTER: 'Talep Eden (Requester)',
+        PROCUREMENT: 'Satın Alma (Procurement)',
+        IT_LEAD: 'IT Systems Lead (1. Onay)',
+        DEPT_MANAGER: 'Department Manager (2. Onay)',
+        FINANCE: 'Finance Director (3. Onay)',
+        GENERAL_MANAGER: 'General Manager (4. Onay)'
+    };
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const role = document.getElementById('roleSelect').value;
-        localStorage.setItem('userRole', role);
-        
-        if (role.includes('Talep Eden')) {
-            window.location.href = '/configurator';
-        } else {
-            window.location.href = '/dashboard';
+        const errorBox = document.getElementById('loginError');
+        errorBox.classList.add('d-none');
+
+        try {
+            const user = await apiPost('/login', {
+                email: document.getElementById('emailInput').value,
+                password: document.getElementById('passwordInput').value
+            });
+            localStorage.setItem('currentUser', JSON.stringify(user));
+            localStorage.setItem('userRole', `${user.full_name} - ${roleNames[user.role] || user.role}`);
+
+            if (user.role === 'REQUESTER') {
+                window.location.href = '/configurator';
+            } else {
+                window.location.href = '/dashboard';
+            }
+        } catch (err) {
+            errorBox.textContent = 'Giriş başarısız: ' + err.message;
+            errorBox.classList.remove('d-none');
         }
     });
 </script>

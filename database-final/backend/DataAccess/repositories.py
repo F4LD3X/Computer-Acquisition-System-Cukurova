@@ -96,7 +96,9 @@ class ComponentRepository:
 
         errors = [r["message"] for r in rows if r["severity"] == "BLOCKING"]
         warnings = [r["message"] for r in rows if r["severity"] == "WARNING"]
-        return {"is_valid": len(errors) == 0, "errors": errors, "warnings": warnings}
+        # rules: frontend hangi satırın hatalı olduğunu kural adından buluyor
+        return {"is_valid": len(errors) == 0, "errors": errors, "warnings": warnings,
+                "rules": [dict(r) for r in rows]}
 
 
 class UserRepository:

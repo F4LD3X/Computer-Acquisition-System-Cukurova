@@ -85,84 +85,86 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('rule-case').innerHTML = '<small>🔄 5. Kasa Form Faktörü (Uyarı): Bekleniyor</small>';
     }
 
-    // Uyumluluk Motoru Kontrolü (Rapor Table 1.1)
-    checkRulesBtn.addEventListener('click', () => {
-        const cpuOpt = cpuSelect.options[cpuSelect.selectedIndex];
-        const mbOpt = mbSelect.options[mbSelect.selectedIndex];
-        const ramOpt = ramSelect.options[ramSelect.selectedIndex];
-        const gpuOpt = gpuSelect.options[gpuSelect.selectedIndex];
-        const stOpt = storageSelect.options[storageSelect.selectedIndex];
-        const caseOpt = caseSelect.options[caseSelect.selectedIndex];
-        const psuOpt = psuSelect.options[psuSelect.selectedIndex];
+    // Seçilen parçaların kodları (backend'deki WizardPayload ile aynı alanlar)
+    function selectedParts() {
+        return {
+            cpu: cpuSelect.value,
+            motherboard: mbSelect.value,
+            ram: ramSelect.value,
+            gpu: gpuSelect.value,
+            storage: storageSelect.value,
+            case: caseSelect.value,
+            psu: psuSelect.value
+        };
+    }
 
-        if (!cpuOpt.value || !mbOpt.value || !ramOpt.value || !gpuOpt.value || !stOpt.value || !caseOpt.value || !psuOpt.value) {
+    // Veritabanındaki kural adı (compatibility_rule.name) -> ekrandaki satır
+    const ruleRows = {
+        'CPU socket match': 'rule-socket',
+        'RAM type match': 'rule-ram',
+        'CPU memory support': 'rule-ram',
+        'RAM capacity': 'rule-ram',
+        'RAM slots': 'rule-ram',
+        'PSU power': 'rule-power',
+        'Storage interface': 'rule-storage',
+        'M.2 slots': 'rule-storage',
+        'Case form factor': 'rule-case'
+    };
+
+    const ruleTitles = {
+        'rule-socket': '1. CPU - Anakart Soketi',
+        'rule-ram': '2. RAM Tipi & Kapasite',
+        'rule-power': '3. PSU Güç Formülü',
+        'rule-storage': '4. Depolama Slotu',
+        'rule-case': '5. Kasa Form Faktörü'
+    };
+
+    // Uyumluluk kontrolü artık backend'de yapılıyor (veritabanındaki check_parts fonksiyonu)
+    checkRulesBtn.addEventListener('click', async () => {
+        const parts = selectedParts();
+        if (Object.values(parts).some(v => !v)) {
             alert("Lütfen tüm donanım kategorilerinden seçim yapın.");
             return;
         }
 
-        let blockingErrors = 0;
-        let warnings = 0;
-
-        // Kural 1: CPU.socket = Motherboard.socket (Blocking error)
-        if (cpuOpt.getAttribute('data-socket') === mbOpt.getAttribute('data-socket')) {
-            document.getElementById('rule-socket').innerHTML = `<small class="text-success">✅ 1. Soket Uyumu (${cpuOpt.getAttribute('data-socket')}): Başarılı</small>`;
-        } else {
-            document.getElementById('rule-socket').innerHTML = `<small class="text-danger fw-bold">❌ 1. Soket Uyumu: Hatalı (Blocking Error)</small>`;
-            blockingErrors++;
+        let result;
+        try {
+            result = await apiPost('/requests/check', parts);
+        } catch (err) {
+            statusAlert.className = 'alert alert-danger fw-bold mb-3';
+            statusAlert.textContent = 'Backend hatası: ' + err.message;
+            return;
         }
 
-        // Kural 2: RAM.type = Motherboard.ramType & capacity <= maxRam (Blocking error)
-        const ramTypeOk = ramOpt.getAttribute('data-type') === mbOpt.getAttribute('data-ram');
-        const ramCapOk = parseInt(ramOpt.getAttribute('data-cap')) <= parseInt(mbOpt.getAttribute('data-maxram'));
-        if (ramTypeOk && ramCapOk) {
-            document.getElementById('rule-ram').innerHTML = `<small class="text-success">✅ 2. RAM (${ramOpt.getAttribute('data-type')} / ${ramOpt.getAttribute('data-cap')}GB): Başarılı</small>`;
-        } else {
-            document.getElementById('rule-ram').innerHTML = `<small class="text-danger fw-bold">❌ 2. RAM Tipi/Kapasitesi Uyumsuz (Blocking Error)</small>`;
-            blockingErrors++;
-        }
+        // ihlal edilen kuralları satırlara göre grupla
+        const problems = {};
+        result.rules.forEach(r => {
+            const id = ruleRows[r.rule_name];
+            if (!id) return;
+            if (!problems[id]) problems[id] = [];
+            problems[id].push(r);
+        });
 
-        // Kural 3: PSU.wattage >= 1.25 * (Sum TDP + 30W) (Blocking error)
-        const cpuTdp = parseInt(cpuOpt.getAttribute('data-tdp'));
-        const gpuTdp = parseInt(gpuOpt.getAttribute('data-tdp'));
-        const stTdp = parseInt(stOpt.getAttribute('data-tdp'));
-        const requiredWatt = Math.ceil(1.25 * (cpuTdp + gpuTdp + stTdp + 30));
-        const psuWatt = parseInt(psuOpt.getAttribute('data-watt'));
-
-        if (psuWatt >= requiredWatt) {
-            document.getElementById('rule-power').innerHTML = `<small class="text-success">✅ 3. Güç (${psuWatt}W ≥ ${requiredWatt}W): Başarılı</small>`;
-        } else {
-            document.getElementById('rule-power').innerHTML = `<small class="text-danger fw-bold">❌ 3. Yetersiz PSU (${psuWatt}W < Gerekli ${requiredWatt}W)</small>`;
-            blockingErrors++;
-        }
-
-        // Kural 4: Storage M.2 slot sayısı <= Motherboard M.2 slot (Blocking error)
-        const reqSlots = parseInt(stOpt.getAttribute('data-count'));
-        const availSlots = parseInt(mbOpt.getAttribute('data-m2'));
-        if (reqSlots <= availSlots) {
-            document.getElementById('rule-storage').innerHTML = `<small class="text-success">✅ 4. Depolama Slotu (${reqSlots}/${availSlots} M.2): Başarılı</small>`;
-        } else {
-            document.getElementById('rule-storage').innerHTML = `<small class="text-danger fw-bold">❌ 4. Yetersiz M.2 Slotu (${reqSlots} > ${availSlots})</small>`;
-            blockingErrors++;
-        }
-
-        // Kural 5: Case.supportedFormFactors contains Motherboard.formFactor (Warning - Engellemez ama uyarır)
-        const supportedForms = caseOpt.getAttribute('data-forms').split(',');
-        const mbForm = mbOpt.getAttribute('data-form');
-        if (supportedForms.includes(mbForm)) {
-            document.getElementById('rule-case').innerHTML = `<small class="text-success">✅ 5. Kasa Form Faktörü (${mbForm}): Başarılı</small>`;
-        } else {
-            document.getElementById('rule-case').innerHTML = `<small class="text-warning fw-bold">⚠️ 5. Uyarı: Kasa ${mbForm} anakartı desteklemiyor!</small>`;
-            warnings++;
-        }
+        Object.keys(ruleTitles).forEach(id => {
+            const el = document.getElementById(id);
+            const list = problems[id];
+            if (!list) {
+                el.innerHTML = `<small class="text-success">✅ ${ruleTitles[id]}: Başarılı</small>`;
+            } else if (list.some(r => r.severity === 'BLOCKING')) {
+                el.innerHTML = `<small class="text-danger fw-bold">❌ ${ruleTitles[id]}: ${list.map(r => r.message).join(' ')}</small>`;
+            } else {
+                el.innerHTML = `<small class="text-warning fw-bold">⚠️ ${ruleTitles[id]}: ${list.map(r => r.message).join(' ')}</small>`;
+            }
+        });
 
         // Figure 3.2 Karar Mekanizması
-        if (blockingErrors > 0) {
+        if (result.errors.length > 0) {
             statusAlert.className = 'alert alert-danger fw-bold mb-3';
-            statusAlert.textContent = `❌ ${blockingErrors} adet engelleyici hata (Blocking Error) bulundu! Talep gönderilemez.`;
+            statusAlert.textContent = `❌ ${result.errors.length} adet engelleyici hata (Blocking Error) bulundu! Talep gönderilemez.`;
             submitBtn.disabled = true;
-        } else if (warnings > 0) {
+        } else if (result.warnings.length > 0) {
             statusAlert.className = 'alert alert-warning fw-bold mb-3';
-            statusAlert.textContent = `⚠️ Engelleyici hata yok ancak ${warnings} uyarı mevcut. İsterseniz talebi gönderebilirsiniz.`;
+            statusAlert.textContent = `⚠️ Engelleyici hata yok ancak ${result.warnings.length} uyarı mevcut. İsterseniz talebi gönderebilirsiniz.`;
             submitBtn.disabled = false;
         } else {
             statusAlert.className = 'alert alert-success fw-bold mb-3';
@@ -171,36 +173,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Talebi Kaydetme (LocalStorage + Backend API Hazırlığı)
-    document.getElementById('configuratorForm').addEventListener('submit', (e) => {
+    // Talebi veritabanına kaydet ve onaya gönder (POST /api/requests)
+    document.getElementById('configuratorForm').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const { totalPrice, qty } = calculateTotals();
+        const user = getCurrentUser();
 
-        const newRequest = {
-            id: "REQ-" + Math.floor(1000 + Math.random() * 9000),
-            title: requestTitle.value,
-            requester: "Mehmet Yılmaz",
-            summary: `${qty}x (${cpuSelect.options[cpuSelect.selectedIndex].text.split('(')[0].trim()} + ${gpuSelect.options[gpuSelect.selectedIndex].text.split('(')[0].trim()})`,
-            totalAmount: totalPrice,
-            status: "IN_APPROVAL",
-            currentStage: "1. IT Systems Lead Onayı",
-            quotes: []
-        };
+        const body = selectedParts();
+        body.requester_id = user.user_id;
+        body.title = requestTitle.value;
+        body.quantity = parseInt(quantityInput.value) || 1;
 
-        // Mevcut talepleri localStorage'a kaydet (Dashboard'da canlı görmek için)
-        const existing = JSON.parse(localStorage.getItem('acquisitionRequests') || '[]');
-        existing.unshift(newRequest);
-        localStorage.setItem('acquisitionRequests', JSON.stringify(existing));
-
-        /* Backend (Doğukan) API entegrasyonu hazır olduğunda açılacak blok:
-        fetch('http://127.0.0.1:8000/api/requests', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(newRequest)
-        });
-        */
-
-        alert(`${newRequest.id} numaralı talep başarıyla oluşturuldu! Onay Paneline yönlendiriliyorsunuz.`);
-        window.location.href = '/dashboard';
+        submitBtn.disabled = true;
+        try {
+            const res = await apiPost('/requests', body);
+            const total = res.data.total_amount.toLocaleString('tr-TR');
+            alert(`REQ-${res.data.request_id} numaralı talep oluşturuldu ve onaya gönderildi (${total} ₺). Onay Paneline yönlendiriliyorsunuz.`);
+            window.location.href = '/dashboard';
+        } catch (err) {
+            // örn. bütçe yetersiz, uyumluluk hatası (veritabanı trigger mesajı)
+            statusAlert.className = 'alert alert-danger fw-bold mb-3';
+            statusAlert.textContent = 'Talep kaydedilemedi: ' + err.message;
+            submitBtn.disabled = false;
+        }
     });
 });

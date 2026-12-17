@@ -106,49 +106,30 @@
 
 {% block scripts %}
 <script>
-    const defaultRequests = [
-        {
-            id: "REQ-1042",
-            title: "Yapay Zeka Lab. GPU Sunucu Talebi",
-            requester: "Dr. Öğr. Üyesi Ahmet Kaya",
-            summary: "10x (AMD Ryzen 7 7800X3D + NVIDIA RTX 4080 Super)",
-            totalAmount: 1120000,
-            status: "IN_APPROVAL",
-            currentStage: "4. Genel Müdür Onayı (≥ 1.000.000 ₺)",
-            quotes: [
-                { supplier: "Vatan Kurumsal", price: 1120000, selected: true },
-                { supplier: "İncehesap B2B", price: 1145000, selected: false }
-            ]
-        },
-        {
-            id: "REQ-1041",
-            title: "Öğrenci İşleri Ofis Bilgisayarları",
-            requester: "Ayşe Demir",
-            summary: "8x (AMD Ryzen 5 5600 + 16GB DDR4)",
-            totalAmount: 285000,
-            status: "IN_APPROVAL",
-            currentStage: "3. Finans Direktörü Onayı (≥ 250.000 ₺)",
-            quotes: [
-                { supplier: "Teknosa Kurumsal", price: 285000, selected: true },
-                { supplier: "Hepsiburada Kurumsal", price: 292000, selected: false }
-            ]
-        }
-    ];
+    // Veriler artık veritabanından geliyor (GET /api/requests), localStorage kullanılmıyor
+    const currentUser = getCurrentUser();
+    let allRequests = [];
+    let myInbox = [];   // giriş yapan kullanıcının onayını bekleyen talepler (request_id)
 
-    function initAndGetRequests() {
-        const stored = localStorage.getItem('acquisitionRequests');
-        if (!stored) {
-            localStorage.setItem('acquisitionRequests', JSON.stringify(defaultRequests));
-            return [...defaultRequests];
+    async function loadRequests() {
+        try {
+            allRequests = await apiGet('/requests');
+            const inbox = await apiGet(`/approvals/inbox/${currentUser.user_id}`);
+            myInbox = inbox.map(r => r.request_id);
+        } catch (err) {
+            alert('Talepler yüklenemedi: ' + err.message);
         }
-        return JSON.parse(stored);
+        renderTable();
     }
 
-    function saveAllRequests(requests) {
-        localStorage.setItem('acquisitionRequests', JSON.stringify(requests));
-    }
-
-    let allRequests = initAndGetRequests();
+    const statusBadges = {
+        DRAFT: '<span class="badge bg-secondary">TASLAK</span>',
+        SUBMITTED: '<span class="badge bg-info text-dark">GÖNDERİLDİ</span>',
+        QUOTED: '<span class="badge bg-info text-dark">TEKLİF ALINDI</span>',
+        IN_APPROVAL: '<span class="badge bg-warning text-dark">ONAY BEKLİYOR</span>',
+        APPROVED: '<span class="badge bg-success">ONAYLANDI</span>',
+        REJECTED: '<span class="badge bg-danger">REDDEDİLDİ</span>'
+    };
 
     function renderTable() {
         const tbody = document.getElementById('requestsTableBody');
@@ -161,9 +142,8 @@
             if (req.status === 'IN_APPROVAL') pendingCount++;
             if (req.status === 'APPROVED') approvedBudget += req.totalAmount;
 
-            let statusBadge = `<span class="badge bg-warning text-dark">ONAY BEKLİYOR</span>`;
-            if (req.status === 'APPROVED') statusBadge = `<span class="badge bg-success">ONAYLANDI</span>`;
-            if (req.status === 'REJECTED') statusBadge = `<span class="badge bg-danger">REDDEDİLDİ</span>`;
+            // Onayla / Reddet sadece sıradaki adım bu kullanıcıya aitse görünür
+            const canDecide = req.status === 'IN_APPROVAL' && myInbox.includes(req.request_id);
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
@@ -174,12 +154,12 @@
                 </td>
                 <td class="fw-bold">${req.totalAmount.toLocaleString('tr-TR')} ₺</td>
                 <td><span class="small fw-semibold text-primary">${req.currentStage}</span></td>
-                <td>${statusBadge}</td>
+                <td>${statusBadges[req.status] || req.status}</td>
                 <td class="text-end">
                     <button class="btn btn-sm btn-outline-secondary me-1" onclick="openQuotes(${index})">
                         Teklifler (${req.quotes.length})
                     </button>
-                    ${req.status === 'IN_APPROVAL' ? `
+                    ${canDecide ? `
                         <button class="btn btn-sm btn-success me-1" onclick="approveStep(${index})">Onayla</button>
                         <button class="btn btn-sm btn-danger" onclick="rejectStep(${index})">Reddet</button>
                     ` : ''}
@@ -193,38 +173,24 @@
         document.getElementById('statApprovedBudget').textContent = `${approvedBudget.toLocaleString('tr-TR')} ₺`;
     }
 
-    window.approveStep = function(index) {
+    // Onay kararı (POST /api/requests/{id}/decision)
+    // rol, sıra ve bütçe kontrolünü veritabanındaki trigger yapıyor
+    async function decide(index, approved) {
         const req = allRequests[index];
-        if (req.currentStage.startsWith("1.")) {
-            req.currentStage = "2. Birim Müdürü Onayı";
-        } else if (req.currentStage.startsWith("2.")) {
-            if (req.totalAmount >= 250000) {
-                req.currentStage = "3. Finans Direktörü Onayı (≥ 250.000 ₺)";
-            } else {
-                req.currentStage = "Tamamlandı";
-                req.status = "APPROVED";
-            }
-        } else if (req.currentStage.startsWith("3.")) {
-            if (req.totalAmount >= 1000000) {
-                req.currentStage = "4. Genel Müdür Onayı (≥ 1.000.000 ₺)";
-            } else {
-                req.currentStage = "Tamamlandı";
-                req.status = "APPROVED";
-            }
-        } else {
-            req.currentStage = "Tamamlandı";
-            req.status = "APPROVED";
+        try {
+            const res = await apiPost(`/requests/${req.request_id}/decision`, {
+                approver_id: currentUser.user_id,
+                approved: approved
+            });
+            alert(res.message);
+        } catch (err) {
+            alert('İşlem yapılamadı: ' + err.message);
         }
-        saveAllRequests(allRequests);
-        renderTable();
-    };
+        await loadRequests();
+    }
 
-    window.rejectStep = function(index) {
-        allRequests[index].status = "REJECTED";
-        allRequests[index].currentStage = "Reddedildi";
-        saveAllRequests(allRequests);
-        renderTable();
-    };
+    window.approveStep = (index) => decide(index, true);
+    window.rejectStep = (index) => decide(index, false);
 
     const quoteModal = new bootstrap.Modal(document.getElementById('quoteModal'));
 
@@ -247,7 +213,7 @@
 
         const minPrice = Math.min(...req.quotes.map(q => q.price));
 
-        req.quotes.forEach((q, qIdx) => {
+        req.quotes.forEach(q => {
             const isCheapest = q.price === minPrice;
             qBody.innerHTML += `
                 <tr class="${q.selected ? 'table-success' : ''}">
@@ -255,35 +221,44 @@
                     <td>${q.price.toLocaleString('tr-TR')} ₺</td>
                     <td>${q.selected ? '<span class="badge bg-success">Seçili Teklif</span>' : '-'}</td>
                     <td>
-                        <button class="btn btn-sm btn-outline-success" onclick="selectQuote(${reqIndex}, ${qIdx})">Bunu Seç</button>
+                        <button class="btn btn-sm btn-outline-success" onclick="selectQuote(${reqIndex}, ${q.quote_id})">Bunu Seç</button>
                     </td>
                 </tr>
             `;
         });
     }
 
-    window.selectQuote = function(reqIndex, qIdx) {
-        const req = allRequests[reqIndex];
-        req.quotes.forEach((q, i) => q.selected = (i === qIdx));
-        req.totalAmount = req.quotes[qIdx].price;
-        saveAllRequests(allRequests);
+    // Teklif seçimi (POST /api/quotes/{id}/select) -> talep tutarı teklif tutarı olur
+    window.selectQuote = async function(reqIndex, quoteId) {
+        try {
+            await apiPost(`/quotes/${quoteId}/select?user_id=${currentUser.user_id}`);
+        } catch (err) {
+            alert('Teklif seçilemedi: ' + err.message);
+        }
+        await loadRequests();
         renderQuotes(reqIndex);
-        renderTable();
     };
 
-    document.getElementById('addQuoteForm').addEventListener('submit', (e) => {
+    // Yeni teklif (POST /api/requests/{id}/quotes)
+    document.getElementById('addQuoteForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const reqIndex = document.getElementById('modalRequestId').value;
-        const supplier = document.getElementById('supplierName').value;
-        const price = parseFloat(document.getElementById('quotePrice').value);
+        const req = allRequests[reqIndex];
 
-        allRequests[reqIndex].quotes.push({ supplier, price, selected: false });
-        saveAllRequests(allRequests);
-        e.target.reset();
+        try {
+            await apiPost(`/requests/${req.request_id}/quotes`, {
+                supplier: document.getElementById('supplierName').value,
+                price: parseFloat(document.getElementById('quotePrice').value),
+                user_id: currentUser.user_id
+            });
+            e.target.reset();
+        } catch (err) {
+            alert('Teklif eklenemedi: ' + err.message);
+        }
+        await loadRequests();
         renderQuotes(reqIndex);
-        renderTable();
     });
 
-    renderTable();
+    loadRequests();
 </script>
 {% endblock %}
