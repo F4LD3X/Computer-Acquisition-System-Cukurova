@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block title %}Onay & Teklif Paneli - ÇÜ{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="mb-0 fw-bold">Satın Alma Talepleri ve Onay İş Akışı</h3>
+        <small class="text-muted">Çok aşamalı bütçe onayı ve tedarikçi teklif karşılaştırma yönetimi</small>
+    </div>
+    <a href="/configurator" class="btn btn-primary fw-semibold">+ Yeni Donanım Talebi</a>
+</div>
+
+<!-- Özet Kartları -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm border-start border-4 border-primary">
+            <div class="card-body">
+                <small class="text-muted fw-bold">AKTİF TALEPLER</small>
+                <h3 class="mb-0 mt-1" id="statTotal">0</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm border-start border-4 border-warning">
+            <div class="card-body">
+                <small class="text-muted fw-bold">ONAY BEKLEYEN</small>
+                <h3 class="mb-0 mt-1" id="statPending">0</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm border-start border-4 border-success">
+            <div class="card-body">
+                <small class="text-muted fw-bold">ONAYLANAN TOPLAM BÜTÇE</small>
+                <h3 class="mb-0 mt-1" id="statApprovedBudget">0 ₺</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Talepler Tablosu -->
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white py-3">
+        <h6 class="mb-0 fw-bold">Kurumsal Talep Listesi</h6>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Talep No</th>
+                    <th>Başlık & Donanım Özeti</th>
+                    <th>Toplam Tutar</th>
+                    <th>Mevcut Onay Aşaması</th>
+                    <th>Durum</th>
+                    <th class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody id="requestsTableBody">
+                <!-- JavaScript ile dinamik dolacak -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Tedarikçi Teklif Karşılaştırma Modalı -->
+<div class="modal fade" id="quoteModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title" id="quoteModalTitle">Tedarikçi Teklifleri</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Yeni Teklif Ekleme Formu -->
+                <form id="addQuoteForm" class="row g-2 mb-4 bg-light p-3 rounded border">
+                    <input type="hidden" id="modalRequestId">
+                    <div class="col-md-5">
+                        <input type="text" class="form-control" id="supplierName" placeholder="Tedarikçi Firma Adı" required>
+                    </div>
+                    <div class="col-md-4">
+                        <input type="number" class="form-control" id="quotePrice" placeholder="Teklif Tutarı (₺)" required>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-primary w-100">Teklif Ekle</button>
+                    </div>
+                </form>
+
+                <!-- Teklif Karşılaştırma Tablosu -->
+                <table class="table table-bordered">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Tedarikçi Firma</th>
+                            <th>Teklif Tutarı</th>
+                            <th>Durum</th>
+                            <th>Seçim</th>
+                        </tr>
+                    </thead>
+                    <tbody id="quotesListBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const defaultRequests = [
+        {
+            id: "REQ-1042",
+            title: "Yapay Zeka Lab. GPU Sunucu Talebi",
+            requester: "Dr. Öğr. Üyesi Ahmet Kaya",
+            summary: "10x (AMD Ryzen 7 7800X3D + NVIDIA RTX 4080 Super)",
+            totalAmount: 1120000,
+            status: "IN_APPROVAL",
+            currentStage: "4. Genel Müdür Onayı (≥ 1.000.000 ₺)",
+            quotes: [
+                { supplier: "Vatan Kurumsal", price: 1120000, selected: true },
+                { supplier: "İncehesap B2B", price: 1145000, selected: false }
+            ]
+        },
+        {
+            id: "REQ-1041",
+            title: "Öğrenci İşleri Ofis Bilgisayarları",
+            requester: "Ayşe Demir",
+            summary: "8x (AMD Ryzen 5 5600 + 16GB DDR4)",
+            totalAmount: 285000,
+            status: "IN_APPROVAL",
+            currentStage: "3. Finans Direktörü Onayı (≥ 250.000 ₺)",
+            quotes: [
+                { supplier: "Teknosa Kurumsal", price: 285000, selected: true },
+                { supplier: "Hepsiburada Kurumsal", price: 292000, selected: false }
+            ]
+        }
+    ];
+
+    function initAndGetRequests() {
+        const stored = localStorage.getItem('acquisitionRequests');
+        if (!stored) {
+            localStorage.setItem('acquisitionRequests', JSON.stringify(defaultRequests));
+            return [...defaultRequests];
+        }
+        return JSON.parse(stored);
+    }
+
+    function saveAllRequests(requests) {
+        localStorage.setItem('acquisitionRequests', JSON.stringify(requests));
+    }
+
+    let allRequests = initAndGetRequests();
+
+    function renderTable() {
+        const tbody = document.getElementById('requestsTableBody');
+        tbody.innerHTML = '';
+
+        let pendingCount = 0;
+        let approvedBudget = 0;
+
+        allRequests.forEach((req, index) => {
+            if (req.status === 'IN_APPROVAL') pendingCount++;
+            if (req.status === 'APPROVED') approvedBudget += req.totalAmount;
+
+            let statusBadge = `<span class="badge bg-warning text-dark">ONAY BEKLİYOR</span>`;
+            if (req.status === 'APPROVED') statusBadge = `<span class="badge bg-success">ONAYLANDI</span>`;
+            if (req.status === 'REJECTED') statusBadge = `<span class="badge bg-danger">REDDEDİLDİ</span>`;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="fw-bold">${req.id}</td>
+                <td>
+                    <div class="fw-semibold">${req.title}</div>
+                    <small class="text-muted">${req.summary} — <i>${req.requester}</i></small>
+                </td>
+                <td class="fw-bold">${req.totalAmount.toLocaleString('tr-TR')} ₺</td>
+                <td><span class="small fw-semibold text-primary">${req.currentStage}</span></td>
+                <td>${statusBadge}</td>
+                <td class="text-end">
+                    <button class="btn btn-sm btn-outline-secondary me-1" onclick="openQuotes(${index})">
+                        Teklifler (${req.quotes.length})
+                    </button>
+                    ${req.status === 'IN_APPROVAL' ? `
+                        <button class="btn btn-sm btn-success me-1" onclick="approveStep(${index})">Onayla</button>
+                        <button class="btn btn-sm btn-danger" onclick="rejectStep(${index})">Reddet</button>
+                    ` : ''}
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        document.getElementById('statTotal').textContent = allRequests.length;
+        document.getElementById('statPending').textContent = pendingCount;
+        document.getElementById('statApprovedBudget').textContent = `${approvedBudget.toLocaleString('tr-TR')} ₺`;
+    }
+
+    window.approveStep = function(index) {
+        const req = allRequests[index];
+        if (req.currentStage.startsWith("1.")) {
+            req.currentStage = "2. Birim Müdürü Onayı";
+        } else if (req.currentStage.startsWith("2.")) {
+            if (req.totalAmount >= 250000) {
+                req.currentStage = "3. Finans Direktörü Onayı (≥ 250.000 ₺)";
+            } else {
+                req.currentStage = "Tamamlandı";
+                req.status = "APPROVED";
+            }
+        } else if (req.currentStage.startsWith("3.")) {
+            if (req.totalAmount >= 1000000) {
+                req.currentStage = "4. Genel Müdür Onayı (≥ 1.000.000 ₺)";
+            } else {
+                req.currentStage = "Tamamlandı";
+                req.status = "APPROVED";
+            }
+        } else {
+            req.currentStage = "Tamamlandı";
+            req.status = "APPROVED";
+        }
+        saveAllRequests(allRequests);
+        renderTable();
+    };
+
+    window.rejectStep = function(index) {
+        allRequests[index].status = "REJECTED";
+        allRequests[index].currentStage = "Reddedildi";
+        saveAllRequests(allRequests);
+        renderTable();
+    };
+
+    const quoteModal = new bootstrap.Modal(document.getElementById('quoteModal'));
+
+    window.openQuotes = function(index) {
+        document.getElementById('modalRequestId').value = index;
+        document.getElementById('quoteModalTitle').textContent = `${allRequests[index].id} - Tedarikçi Teklifleri`;
+        renderQuotes(index);
+        quoteModal.show();
+    };
+
+    function renderQuotes(reqIndex) {
+        const req = allRequests[reqIndex];
+        const qBody = document.getElementById('quotesListBody');
+        qBody.innerHTML = '';
+
+        if (req.quotes.length === 0) {
+            qBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Henüz tedarikçi teklifi girilmemiş.</td></tr>';
+            return;
+        }
+
+        const minPrice = Math.min(...req.quotes.map(q => q.price));
+
+        req.quotes.forEach((q, qIdx) => {
+            const isCheapest = q.price === minPrice;
+            qBody.innerHTML += `
+                <tr class="${q.selected ? 'table-success' : ''}">
+                    <td class="fw-semibold">${q.supplier} ${isCheapest ? '<span class="badge bg-info text-dark ms-1">En Uygun</span>' : ''}</td>
+                    <td>${q.price.toLocaleString('tr-TR')} ₺</td>
+                    <td>${q.selected ? '<span class="badge bg-success">Seçili Teklif</span>' : '-'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-success" onclick="selectQuote(${reqIndex}, ${qIdx})">Bunu Seç</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    window.selectQuote = function(reqIndex, qIdx) {
+        const req = allRequests[reqIndex];
+        req.quotes.forEach((q, i) => q.selected = (i === qIdx));
+        req.totalAmount = req.quotes[qIdx].price;
+        saveAllRequests(allRequests);
+        renderQuotes(reqIndex);
+        renderTable();
+    };
+
+    document.getElementById('addQuoteForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const reqIndex = document.getElementById('modalRequestId').value;
+        const supplier = document.getElementById('supplierName').value;
+        const price = parseFloat(document.getElementById('quotePrice').value);
+
+        allRequests[reqIndex].quotes.push({ supplier, price, selected: false });
+        saveAllRequests(allRequests);
+        e.target.reset();
+        renderQuotes(reqIndex);
+        renderTable();
+    });
+
+    renderTable();
+</script>
+{% endblock %}
