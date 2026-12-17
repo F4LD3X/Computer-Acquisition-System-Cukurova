@@ -36,15 +36,18 @@ class AppUser(Base):
     __tablename__ = "app_user"
 
     user_id = Column(Integer, primary_key=True)
-    department_id = Column(Integer, ForeignKey("department.department_id"), nullable=False)
+    # tedarikçi kullanıcısının birimi yok, firması var
+    department_id = Column(Integer, ForeignKey("department.department_id"))
+    supplier_id = Column(Integer, ForeignKey("supplier.supplier_id"))
     full_name = Column(String(100), nullable=False)
     email = Column(String(120), nullable=False, unique=True)
     password_hash = Column(String(100), nullable=False)
-    # REQUESTER, PROCUREMENT, IT_LEAD, DEPT_MANAGER, FINANCE, GENERAL_MANAGER
+    # REQUESTER, PROCUREMENT, IT_LEAD, DEPT_MANAGER, FINANCE, GENERAL_MANAGER, SUPPLIER
     role = Column(String(20), nullable=False)
     is_active = Column(Boolean, nullable=False, server_default="true")
 
     department = relationship("Department", back_populates="users")
+    supplier = relationship("Supplier")
 
 
 class DepartmentBudget(Base):
@@ -106,6 +109,13 @@ class PurchaseRequest(Base):
     status = Column(String(12), nullable=False, server_default="DRAFT")
     # trigger'lar günceller (gönderilince tahmini tutar, teklif seçilince teklif tutarı)
     total_amount = Column(Numeric(14, 2), nullable=False, server_default="0")
+    # satın alma teklife açınca tedarikçiler son güne kadar teklif verebilir
+    quote_open = Column(Boolean, nullable=False, server_default="false")
+    quote_deadline = Column(Date)
+    # onaya gönderildiği yıl, bütçe bu yıldan kontrol edilir ve ayrılır
+    budget_year = Column(Integer)
+    # reddedilen talebin düzeltilmiş hali ise eski talebin id'si
+    revision_of = Column(Integer, ForeignKey("purchase_request.request_id"))
     created_at = Column(DateTime, nullable=False, server_default=func.now())
     updated_at = Column(DateTime, nullable=False, server_default=func.now())
 
@@ -146,8 +156,10 @@ class Supplier(Base):
 
     supplier_id = Column(Integer, primary_key=True)
     name = Column(String(150), nullable=False, unique=True)
-    tax_number = Column(String(20))
+    tax_number = Column(String(11), unique=True)
     email = Column(String(120))
+    phone = Column(String(20))
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
 
 
 class Quote(Base):
@@ -158,7 +170,10 @@ class Quote(Base):
     supplier_id = Column(Integer, ForeignKey("supplier.supplier_id"), nullable=False)
     total_price = Column(Numeric(14, 2), nullable=False)
     valid_until = Column(Date)
+    delivery_days = Column(Integer)
+    note = Column(String(300))
     is_selected = Column(Boolean, nullable=False, server_default="false")
+    created_by = Column(Integer, ForeignKey("app_user.user_id"))
     created_at = Column(DateTime, nullable=False, server_default=func.now())
 
     request = relationship("PurchaseRequest", back_populates="quotes")
@@ -200,5 +215,6 @@ class RequestLog(Base):
     new_status = Column(String(12), nullable=False)
     changed_by = Column(Integer, ForeignKey("app_user.user_id"))
     changed_at = Column(DateTime, nullable=False, server_default=func.now())
+    note = Column(String(300))  # teklif, onay adımı gibi durum değiştirmeyen işlemler
 
     request = relationship("PurchaseRequest", back_populates="logs")

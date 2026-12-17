@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,17 +17,23 @@
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ms-auto align-items-center">
-                    <li class="nav-item">
-                        <a class="nav-link" href="/dashboard">Onay & Teklif Paneli</a>
+                    <li class="nav-item staff-link">
+                        <a class="nav-link" href="/dashboard">Approvals & Quotes</a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="/configurator">PC Toplama Sihirbazı</a>
+                    <li class="nav-item staff-link requester-link">
+                        <a class="nav-link" href="/configurator">PC Configuration Wizard</a>
+                    </li>
+                    <li class="nav-item admin-link d-none">
+                        <a class="nav-link" href="/admin">Administration (Catalogue & Rules)</a>
+                    </li>
+                    <li class="nav-item supplier-link d-none">
+                        <a class="nav-link" href="/supplier-portal">Quote Portal</a>
                     </li>
                     <li class="nav-item ms-lg-3">
-                        <span class="badge bg-secondary me-2" id="activeRoleBadge">Rol: Misafir</span>
+                        <span class="badge bg-secondary me-2" id="activeRoleBadge">Role: Guest</span>
                     </li>
                     <li class="nav-item">
-                        <a class="btn btn-outline-danger btn-sm" href="#" onclick="logout()">Çıkış Yap</a>
+                        <a class="btn btn-outline-danger btn-sm" href="#" onclick="logout()">Log Out</a>
                     </li>
                 </ul>
             </div>
@@ -42,15 +48,37 @@
     <script src="/static/js/api.js"></script>
     <script>
         // Giriş yapılmadıysa login sayfasına dön
-        if (!getCurrentUser()) {
+        const loggedUser = getCurrentUser();
+        if (!loggedUser) {
             window.location.href = '/';
+        } else if (loggedUser.role === 'SUPPLIER' && window.location.pathname !== '/supplier-portal') {
+            // tedarikçi sadece teklif portalını kullanır
+            window.location.href = '/supplier-portal';
+        } else if (loggedUser.role !== 'SUPPLIER' && window.location.pathname === '/supplier-portal') {
+            window.location.href = '/dashboard';
+        } else if (loggedUser.role !== 'REQUESTER' && window.location.pathname === '/configurator') {
+            // talebi sadece talep eden rolü açar (yönetici kendi talebini onaylayamaz)
+            window.location.href = '/dashboard';
+        } else if (loggedUser.role !== 'ADMIN' && window.location.pathname === '/admin') {
+            // katalog ve kuralları sadece sistem yöneticisi değiştirir
+            window.location.href = '/dashboard';
         }
 
         // Aktif kullanıcı rolünü üst menüde göster
         document.addEventListener('DOMContentLoaded', () => {
-            const savedRole = localStorage.getItem('userRole') || 'Misafir';
+            const savedRole = localStorage.getItem('userRole') || 'Guest';
             const badge = document.getElementById('activeRoleBadge');
             if (badge) badge.textContent = savedRole;
+
+            // menü: tedarikçi sadece teklif portalını görür
+            const isSupplier = loggedUser && loggedUser.role === 'SUPPLIER';
+            document.querySelectorAll('.staff-link').forEach(el => el.classList.toggle('d-none', isSupplier));
+            document.querySelectorAll('.supplier-link').forEach(el => el.classList.toggle('d-none', !isSupplier));
+            if (isSupplier) document.querySelector('.navbar-brand').href = '/supplier-portal';
+            const isRequester = loggedUser && loggedUser.role === 'REQUESTER';
+            document.querySelectorAll('.requester-link').forEach(el => el.classList.toggle('d-none', !isRequester));
+            const isAdmin = loggedUser && loggedUser.role === 'ADMIN';
+            document.querySelectorAll('.admin-link').forEach(el => el.classList.toggle('d-none', !isAdmin));
         });
     </script>
     {% block scripts %}{% endblock %}

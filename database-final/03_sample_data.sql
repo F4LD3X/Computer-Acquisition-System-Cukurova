@@ -64,7 +64,7 @@ INSERT INTO component (code, category, brand, model, unit_price, specs) VALUES
 ('ram_3', 'RAM', 'Kingston', 'Fury Beast 16GB (2x8GB) DDR4 3200MHz', 1900,
  '{"memory_type": "DDR4", "memory_capacity_gb": 16, "modules": 2}'),
 
-('gpu_0', 'GPU', 'Dahili', 'Dahili Grafik Birimi (Harici GPU Yok)', 0, '{"tdp_watt": 0}'),
+('gpu_0', 'GPU', 'Onboard', 'Onboard Graphics (No Dedicated GPU)', 0, '{"tdp_watt": 0}'),
 ('gpu_1', 'GPU', 'NVIDIA', 'RTX 4060 8GB', 13500, '{"tdp_watt": 115}'),
 ('gpu_2', 'GPU', 'NVIDIA', 'RTX 4080 Super 16GB', 36000, '{"tdp_watt": 320}'),
 
@@ -80,7 +80,7 @@ INSERT INTO component (code, category, brand, model, unit_price, specs) VALUES
 
 ('psu_1', 'PSU', 'Corsair', 'RM850x 850W 80+ Gold', 5200, '{"wattage": 850}'),
 ('psu_2', 'PSU', 'MSI', 'MAG A650BN 650W 80+ Bronze', 3100, '{"wattage": 650}'),
-('psu_3', 'PSU', 'Generic', 'Standart 400W Ofis PSU', 1400, '{"wattage": 400}');
+('psu_3', 'PSU', 'Generic', 'Standard 400W Office PSU', 1400, '{"wattage": 400}');
 
 -- rapordaki örnek ve test senaryoları için ek parçalar (Table 4.2)
 INSERT INTO component (code, category, brand, model, unit_price, specs) VALUES
@@ -117,7 +117,8 @@ INSERT INTO compatibility_rule (name, source_category, source_attr, operator, ta
 
 INSERT INTO system_setting (setting_key, setting_value, description) VALUES
 ('psu_safety_factor', 1.25, 'PSU >= factor x total power'),
-('psu_base_watt', 30, 'extra watt for motherboard, RAM and fans');
+('psu_base_watt', 30, 'extra watt for motherboard, RAM and fans'),
+('quote_diff_warning_pct', 20, 'warn if the selected quote differs from the catalogue estimate more than this %');
 
 
 -- tedarikçiler ve onay seviyeleri (rapor Table 3.1)
@@ -125,15 +126,24 @@ INSERT INTO system_setting (setting_key, setting_value, description) VALUES
 INSERT INTO supplier (name) VALUES
 ('Vatan Kurumsal'), ('İncehesap B2B'), ('Teknosa Kurumsal'), ('Hepsiburada Kurumsal');
 
+-- iki firma tedarikçi portalına kayıtlı (kayıt sayfasının kullandığı fonksiyonla eklendi, şifre 123456)
+-- Teknosa ve Hepsiburada'nın hesabı yok, isterlerse kayıt sayfasından kaydolabilirler
+SELECT register_supplier('Vatan Kurumsal', '9220034561', 'Kemal Aksoy', 'vatan@tedarikci.com', '0322 444 00 01', '123456');
+SELECT register_supplier('İncehesap B2B', '4710056782', 'Deniz Kurt', 'incehesap@tedarikci.com', '0322 444 00 02', '123456');
+
+-- sistem yöneticisi: parça, kural ve ayarları yönetim sayfasından değiştirir
+INSERT INTO app_user (department_id, full_name, email, password_hash, role) VALUES
+(3, 'Burak Er', 'admin@cu.edu.tr', crypt('123456', gen_salt('bf')), 'ADMIN');
+
 INSERT INTO approval_level (level_order, level_name, required_role, min_amount) VALUES
-(1, 'IT Systems Lead Onayı', 'IT_LEAD', 0),
-(2, 'Birim Müdürü Onayı', 'DEPT_MANAGER', 0),
-(3, 'Finans Direktörü Onayı', 'FINANCE', 250000),
-(4, 'Genel Müdür Onayı', 'GENERAL_MANAGER', 1000000);
+(1, 'IT Systems Lead Approval', 'IT_LEAD', 0),
+(2, 'Department Manager Approval', 'DEPT_MANAGER', 0),
+(3, 'Finance Director Approval', 'FINANCE', 250000),
+(4, 'General Manager Approval', 'GENERAL_MANAGER', 1000000);
 
 
 -- örnek talepler (dashboard'daki örneklerle aynı)
--- normal akışla eklendi: DRAFT -> SUBMITTED -> (teklif) -> IN_APPROVAL -> kararlar
+-- normal akışla eklendi: DRAFT -> SUBMITTED -> teklif seçimi (QUOTED) -> IN_APPROVAL -> kararlar
 
 -- talep 1: 10 adet GPU iş istasyonu, 1.120.000 TL -> 4 seviye, genel müdürde bekliyor
 INSERT INTO purchase_request (requester_id, department_id, title, justification)
@@ -150,7 +160,7 @@ UPDATE quote SET is_selected = TRUE WHERE quote_id = 1;
 UPDATE purchase_request SET status = 'IN_APPROVAL' WHERE request_id = 1;
 UPDATE approval_step SET decision = 'APPROVED', approver_id = 5 WHERE request_id = 1 AND level_id = 1;
 UPDATE approval_step SET decision = 'APPROVED', approver_id = 6 WHERE request_id = 1 AND level_id = 2;
-UPDATE approval_step SET decision = 'APPROVED', approver_id = 9, comment = 'Teklif uygun.' WHERE request_id = 1 AND level_id = 3;
+UPDATE approval_step SET decision = 'APPROVED', approver_id = 9, comment = 'The quote is acceptable.' WHERE request_id = 1 AND level_id = 3;
 
 -- talep 2: 8 ofis bilgisayarı, 285.000 TL -> 3 seviye, finansta bekliyor
 INSERT INTO purchase_request (requester_id, department_id, title, justification)
@@ -168,7 +178,7 @@ UPDATE purchase_request SET status = 'IN_APPROVAL' WHERE request_id = 2;
 UPDATE approval_step SET decision = 'APPROVED', approver_id = 5 WHERE request_id = 2 AND level_id = 1;
 UPDATE approval_step SET decision = 'APPROVED', approver_id = 7 WHERE request_id = 2 AND level_id = 2;
 
--- talep 3: 2 iş istasyonu, teklifsiz, 108.600 TL -> 2 seviye, onaylandı (bütçeden ayrıldı)
+-- talep 3: 2 iş istasyonu, 108.600 TL -> 2 seviye, onaylandı (bütçeden ayrıldı)
 INSERT INTO purchase_request (requester_id, department_id, title)
 VALUES (1, 1, 'Bilgisayar Mühendisliği Lab - 2 Adet İş İstasyonu');
 INSERT INTO configuration (request_id, name, quantity) VALUES (3, 'İş istasyonu', 2);
@@ -176,6 +186,10 @@ INSERT INTO configuration_item (configuration_id, component_id)
 SELECT 3, component_id FROM component
 WHERE code IN ('cpu_2', 'mb_2', 'ram_1', 'gpu_1', 'st_1', 'case_1', 'psu_2');
 UPDATE purchase_request SET status = 'SUBMITTED' WHERE request_id = 3;
+INSERT INTO quote (request_id, supplier_id, total_price, valid_until) VALUES
+(3, 1, 108600, CURRENT_DATE + 30),
+(3, 2, 111200, CURRENT_DATE + 30);
+UPDATE quote SET is_selected = TRUE WHERE request_id = 3 AND supplier_id = 1;
 UPDATE purchase_request SET status = 'IN_APPROVAL' WHERE request_id = 3;
 UPDATE approval_step SET decision = 'APPROVED', approver_id = 5 WHERE request_id = 3 AND level_id = 1;
 UPDATE approval_step SET decision = 'APPROVED', approver_id = 6 WHERE request_id = 3 AND level_id = 2;
@@ -188,9 +202,11 @@ INSERT INTO configuration_item (configuration_id, component_id)
 SELECT 4, component_id FROM component
 WHERE code IN ('cpu_1', 'mb_1', 'ram_1', 'gpu_1', 'st_2', 'case_1', 'psu_2');
 UPDATE purchase_request SET status = 'SUBMITTED' WHERE request_id = 4;
+INSERT INTO quote (request_id, supplier_id, total_price, valid_until, is_selected) VALUES
+(4, 4, 54000, CURRENT_DATE + 30, TRUE);
 UPDATE purchase_request SET status = 'IN_APPROVAL' WHERE request_id = 4;
 UPDATE approval_step SET decision = 'APPROVED', approver_id = 5 WHERE request_id = 4 AND level_id = 1;
-UPDATE approval_step SET decision = 'REJECTED', approver_id = 6, comment = 'Bu dönem bütçede yer yok, bir sonraki döneme kalsın.'
+UPDATE approval_step SET decision = 'REJECTED', approver_id = 6, comment = 'There is no room in the budget this term, it should wait for the next term.'
 WHERE request_id = 4 AND level_id = 2;
 
 -- talep 5: taslak (henüz gönderilmedi)

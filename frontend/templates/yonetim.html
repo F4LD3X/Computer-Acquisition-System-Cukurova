@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+
+{% block title %}System Administration - ÇÜ{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="fw-bold mb-0">System Administration</h2>
+    <p class="text-muted small">Parts catalogue, compatibility rules and settings. Changes are used in the wizard and the rule check immediately.</p>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabParts">Parts Catalogue</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabRules">Compatibility Rules</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSettings">Settings</button></li>
+</ul>
+
+<div class="tab-content">
+    <!-- PARÇALAR -->
+    <div class="tab-pane fade show active" id="tabParts">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white fw-bold">Add New Part</div>
+            <div class="card-body">
+                <form id="partForm" class="row g-2">
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="newCategory">Category</label>
+                        <select class="form-select form-select-sm" id="newCategory"></select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="newBrand">Brand</label>
+                        <input type="text" class="form-control form-control-sm" id="newBrand" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-0" for="newModel">Model</label>
+                        <input type="text" class="form-control form-control-sm" id="newModel" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="newPrice">Price (₺)</label>
+                        <input type="number" class="form-control form-control-sm" id="newPrice" min="0" required>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary btn-sm w-100">Add to Catalogue</button>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-0" for="newSpecs">Technical specifications (JSON, used by the rule check)</label>
+                        <textarea class="form-control form-control-sm font-monospace" id="newSpecs" rows="2"></textarea>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Catalogue</span>
+                <select class="form-select form-select-sm w-auto" id="partFilter">
+                    <option value="">All categories</option>
+                </select>
+            </div>
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Code</th>
+                        <th>Category</th>
+                        <th>Brand / Model</th>
+                        <th style="width: 130px">Price (₺)</th>
+                        <th>Specifications</th>
+                        <th>Active</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="partsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- KURALLAR -->
+    <div class="tab-pane fade" id="tabRules">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white fw-bold">Add New Rule</div>
+            <div class="card-body">
+                <form id="ruleForm" class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label small mb-0" for="ruleName">Rule name</label>
+                        <input type="text" class="form-control form-control-sm" id="ruleName" placeholder="E.g. GPU length" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="ruleSourceCat">Source part</label>
+                        <select class="form-select form-select-sm" id="ruleSourceCat"></select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="ruleSourceAttr">Source attribute</label>
+                        <input type="text" class="form-control form-control-sm" id="ruleSourceAttr" placeholder="length_mm" required>
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label small mb-0" for="ruleOperator">Operator</label>
+                        <select class="form-select form-select-sm" id="ruleOperator">
+                            <option value="=">=</option>
+                            <option value="IN">IN</option>
+                            <option value="<=">&lt;=</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="ruleTargetCat">Target part</label>
+                        <select class="form-select form-select-sm" id="ruleTargetCat"></select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="ruleTargetAttr">Target attribute</label>
+                        <input type="text" class="form-control form-control-sm" id="ruleTargetAttr" placeholder="max_gpu_length_mm" required>
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label small mb-0" for="ruleMessage">Error message</label>
+                        <input type="text" class="form-control form-control-sm" id="ruleMessage" placeholder="The graphics card is too long for the case." required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-0" for="ruleSeverity">Severity</label>
+                        <select class="form-select form-select-sm" id="ruleSeverity">
+                            <option value="BLOCKING">Blocking</option>
+                            <option value="WARNING">Warning</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary btn-sm w-100">Add Rule</button>
+                    </div>
+                    <div class="col-12 small text-muted">
+                        = : the two attributes must be equal, IN : the source value must be in the target list, &lt;= : the sum of the source values (with quantities) must not exceed the target.
+                        If a part does not have the attribute, the rule is not applied to it.
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-bold">Rules</div>
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Rule</th>
+                        <th>Check</th>
+                        <th>Message</th>
+                        <th style="width: 140px">Severity</th>
+                        <th>Active</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="rulesBody"></tbody>
+            </table>
+            <div class="card-footer bg-white small text-muted">
+                The power rule (PSU power) is a formula, so it is not in this table; its constants are on the Settings tab.
+            </div>
+        </div>
+    </div>
+
+    <!-- AYARLAR -->
+    <div class="tab-pane fade" id="tabSettings">
+        <div class="card shadow-sm border-0">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Setting</th>
+                        <th>Description</th>
+                        <th style="width: 160px">Value</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="settingsBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Yönetim sayfası: sadece ADMIN (backend ve veritabanı da kontrol ediyor)
+    const currentUser = getCurrentUser();
+
+    const categories = {
+        CPU: 'Processor', MOTHERBOARD: 'Motherboard', RAM: 'Memory', GPU: 'Graphics Card',
+        STORAGE: 'Storage', CASE: 'Case', PSU: 'Power Supply'
+    };
+
+    // yeni parça eklerken kategoriye göre örnek özellikler (kurallar bu anahtarları kullanıyor)
+    const specTemplates = {
+        CPU: { socket_type: 'AM5', memory_type: 'DDR5', tdp_watt: 65 },
+        MOTHERBOARD: { socket_type: 'AM5', memory_type: 'DDR5', max_memory_gb: 128, ram_slots: 4, form_factor: 'ATX', m2_slots: 2, storage_interfaces: ['NVME', 'SATA'] },
+        RAM: { memory_type: 'DDR5', memory_capacity_gb: 32, modules: 2 },
+        GPU: { tdp_watt: 200 },
+        STORAGE: { storage_interface: 'NVME', m2_count: 1, tdp_watt: 8 },
+        CASE: { supported_form_factors: ['ATX', 'Micro-ATX', 'Mini-ITX'] },
+        PSU: { wattage: 650 }
+    };
+
+    let parts = [];
+
+    function money(x) {
+        return x.toLocaleString('en-US');
+    }
+
+    function fillCategorySelects() {
+        const options = Object.keys(categories).map(c => `<option value="${c}">${categories[c]}</option>`).join('');
+        ['newCategory', 'ruleSourceCat', 'ruleTargetCat'].forEach(id => document.getElementById(id).innerHTML = options);
+        document.getElementById('partFilter').innerHTML += options;
+        document.getElementById('ruleTargetCat').value = 'MOTHERBOARD';
+    }
+
+    function setSpecTemplate() {
+        const cat = document.getElementById('newCategory').value;
+        document.getElementById('newSpecs').value = JSON.stringify(specTemplates[cat]);
+    }
+
+    // ---- parçalar ----
+    async function loadParts() {
+        parts = await apiGet('/admin/components');
+        renderParts();
+    }
+
+    function renderParts() {
+        const filter = document.getElementById('partFilter').value;
+        const body = document.getElementById('partsBody');
+        body.innerHTML = '';
+        parts.filter(p => !filter || p.category === filter).forEach(p => {
+            body.innerHTML += `
+                <tr class="${p.active ? '' : 'table-secondary text-muted'}">
+                    <td class="fw-semibold">${p.code}</td>
+                    <td>${categories[p.category]}</td>
+                    <td>${p.name}</td>
+                    <td><input type="number" class="form-control form-control-sm" id="price_${p.code}" value="${p.price}" min="0"></td>
+                    <td class="small font-monospace">${JSON.stringify(p.specs)}</td>
+                    <td><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="active_${p.code}" ${p.active ? 'checked' : ''}></div></td>
+                    <td><button class="btn btn-sm btn-outline-primary" onclick="savePart('${p.code}')">Save</button></td>
+                </tr>`;
+        });
+    }
+
+    window.savePart = async function(code) {
+        try {
+            await apiPut(`/admin/components/${code}`, {
+                user_id: currentUser.user_id,
+                price: parseFloat(document.getElementById('price_' + code).value),
+                active: document.getElementById('active_' + code).checked
+            });
+            await loadParts();
+        } catch (err) {
+            alert('Could not be saved: ' + err.message);
+        }
+    };
+
+    document.getElementById('partForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        let specs;
+        try {
+            specs = JSON.parse(document.getElementById('newSpecs').value || '{}');
+        } catch (err) {
+            alert('The specifications are not valid JSON.');
+            return;
+        }
+        try {
+            const p = await apiPost('/admin/components', {
+                user_id: currentUser.user_id,
+                category: document.getElementById('newCategory').value,
+                brand: document.getElementById('newBrand').value.trim(),
+                model: document.getElementById('newModel').value.trim(),
+                price: parseFloat(document.getElementById('newPrice').value),
+                specs: specs
+            });
+            alert(`${p.name} was added to the catalogue with code ${p.code}. It is shown in the wizard immediately.`);
+            document.getElementById('partForm').reset();
+            setSpecTemplate();
+            await loadParts();
+        } catch (err) {
+            alert('Could not be added: ' + err.message);
+        }
+    });
+
+    // ---- kurallar ----
+    async function loadRules() {
+        const rules = await apiGet('/admin/rules');
+        const body = document.getElementById('rulesBody');
+        body.innerHTML = '';
+        rules.forEach(r => {
+            body.innerHTML += `
+                <tr class="${r.active ? '' : 'table-secondary text-muted'}">
+                    <td class="fw-semibold">${r.name}</td>
+                    <td class="small font-monospace">${r.source_category}.${r.source_attr} ${r.operator} ${r.target_category}.${r.target_attr}</td>
+                    <td class="small">${r.message || '-'}</td>
+                    <td>
+                        <select class="form-select form-select-sm" id="sev_${r.rule_id}">
+                            <option value="BLOCKING" ${r.severity === 'BLOCKING' ? 'selected' : ''}>Blocking</option>
+                            <option value="WARNING" ${r.severity === 'WARNING' ? 'selected' : ''}>Warning</option>
+                        </select>
+                    </td>
+                    <td><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="ractive_${r.rule_id}" ${r.active ? 'checked' : ''}></div></td>
+                    <td><button class="btn btn-sm btn-outline-primary" onclick="saveRule(${r.rule_id})">Save</button></td>
+                </tr>`;
+        });
+    }
+
+    window.saveRule = async function(id) {
+        try {
+            await apiPut(`/admin/rules/${id}`, {
+                user_id: currentUser.user_id,
+                severity: document.getElementById('sev_' + id).value,
+                active: document.getElementById('ractive_' + id).checked
+            });
+            await loadRules();
+        } catch (err) {
+            alert('Could not be saved: ' + err.message);
+        }
+    };
+
+    document.getElementById('ruleForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            await apiPost('/admin/rules', {
+                user_id: currentUser.user_id,
+                name: document.getElementById('ruleName').value.trim(),
+                source_category: document.getElementById('ruleSourceCat').value,
+                source_attr: document.getElementById('ruleSourceAttr').value.trim(),
+                operator: document.getElementById('ruleOperator').value,
+                target_category: document.getElementById('ruleTargetCat').value,
+                target_attr: document.getElementById('ruleTargetAttr').value.trim(),
+                severity: document.getElementById('ruleSeverity').value,
+                message: document.getElementById('ruleMessage').value.trim()
+            });
+            document.getElementById('ruleForm').reset();
+            await loadRules();
+        } catch (err) {
+            alert('The rule could not be added: ' + err.message);
+        }
+    });
+
+    // ---- ayarlar ----
+    async function loadSettings() {
+        const settings = await apiGet('/admin/settings');
+        const body = document.getElementById('settingsBody');
+        body.innerHTML = '';
+        settings.forEach(s => {
+            body.innerHTML += `
+                <tr>
+                    <td class="fw-semibold font-monospace">${s.key}</td>
+                    <td class="small">${s.description || ''}</td>
+                    <td><input type="number" step="0.01" class="form-control form-control-sm" id="set_${s.key}" value="${s.value}"></td>
+                    <td><button class="btn btn-sm btn-outline-primary" onclick="saveSetting('${s.key}')">Save</button></td>
+                </tr>`;
+        });
+    }
+
+    window.saveSetting = async function(key) {
+        try {
+            await apiPut(`/admin/settings/${key}`, {
+                user_id: currentUser.user_id,
+                value: parseFloat(document.getElementById('set_' + key).value)
+            });
+            await loadSettings();
+        } catch (err) {
+            alert('Could not be saved: ' + err.message);
+        }
+    };
+
+    fillCategorySelects();
+    setSpecTemplate();
+    document.getElementById('newCategory').addEventListener('change', setSpecTemplate);
+    document.getElementById('partFilter').addEventListener('change', renderParts);
+    loadParts();
+    loadRules();
+    loadSettings();
+</script>
+{% endblock %}

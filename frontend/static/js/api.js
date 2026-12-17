@@ -16,13 +16,24 @@ function logout() {
 
 // Backend hata mesajını okunabilir hale getir
 function errorText(data) {
-    if (!data || !data.detail) return "Bilinmeyen hata";
+    if (!data || !data.detail) return "Unknown error";
     if (typeof data.detail === 'string') return data.detail;
     return JSON.stringify(data.detail);
 }
 
 async function apiGet(path) {
     const res = await fetch(API_URL + path);
+    const data = await res.json();
+    if (!res.ok) throw new Error(errorText(data));
+    return data;
+}
+
+async function apiPut(path, body) {
+    const res = await fetch(API_URL + path, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {})
+    });
     const data = await res.json();
     if (!res.ok) throw new Error(errorText(data));
     return data;

@@ -22,17 +22,34 @@ CREATE TABLE department (
     UNIQUE (institution_id, name)
 );
 
+-- tedarikçi firmalar (firmalar kayıt sayfasından kendileri kaydolabilir)
+-- app_user'dan önce oluşturuluyor çünkü tedarikçi kullanıcısı firmaya bağlı
+CREATE TABLE supplier (
+    supplier_id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL UNIQUE,
+    tax_number VARCHAR(11) UNIQUE,
+    email VARCHAR(120),
+    phone VARCHAR(20),
+    created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
 -- roller frontend'deki giriş ekranıyla aynı
+-- SUPPLIER: tedarikçi firma kullanıcısı, birimi yok, bir firmaya bağlı
+-- ADMIN: sistem yöneticisi, katalog (parça), kural ve ayarları yönetir
 CREATE TABLE app_user (
     user_id SERIAL PRIMARY KEY,
-    department_id INT NOT NULL REFERENCES department(department_id),
+    department_id INT REFERENCES department(department_id),
+    supplier_id INT REFERENCES supplier(supplier_id),
     full_name VARCHAR(100) NOT NULL,
     email VARCHAR(120) NOT NULL UNIQUE,
     password_hash VARCHAR(100) NOT NULL,
     role VARCHAR(20) NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     CHECK (role IN ('REQUESTER', 'PROCUREMENT', 'IT_LEAD', 'DEPT_MANAGER',
-                    'FINANCE', 'GENERAL_MANAGER'))
+                    'FINANCE', 'GENERAL_MANAGER', 'SUPPLIER', 'ADMIN')),
+    -- tedarikçi ise firması olmalı, değilse birimi olmalı
+    CHECK ((role = 'SUPPLIER' AND supplier_id IS NOT NULL) OR
+           (role <> 'SUPPLIER' AND supplier_id IS NULL AND department_id IS NOT NULL))
 );
 
 -- birimin yıllık bütçesi, onaylanan talepler reserved_amount'a eklenir
@@ -96,6 +113,13 @@ CREATE TABLE purchase_request (
     justification TEXT,
     status VARCHAR(12) NOT NULL DEFAULT 'DRAFT',
     total_amount NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+    -- satın alma talebi teklife açar, tedarikçiler son güne kadar teklif verir
+    quote_open BOOLEAN NOT NULL DEFAULT FALSE,
+    quote_deadline DATE,
+    -- bütçe yılı: talep onaya gönderildiği yıl (onay ve bütçe ayırma bu yıla göre)
+    budget_year INT,
+    -- reddedilen talep düzeltilip yeniden gönderilirse yeni talep eskisini gösterir
+    revision_of INT REFERENCES purchase_request(request_id),
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     CHECK (status IN ('DRAFT', 'SUBMITTED', 'QUOTED', 'IN_APPROVAL', 'APPROVED', 'REJECTED'))
@@ -119,22 +143,19 @@ CREATE TABLE configuration_item (
 );
 
 
--- tedarikçi ve teklifler
-
-CREATE TABLE supplier (
-    supplier_id SERIAL PRIMARY KEY,
-    name VARCHAR(150) NOT NULL UNIQUE,
-    tax_number VARCHAR(20),
-    email VARCHAR(120)
-);
+-- teklifler
 
 CREATE TABLE quote (
     quote_id SERIAL PRIMARY KEY,
     request_id INT NOT NULL REFERENCES purchase_request(request_id),
     supplier_id INT NOT NULL REFERENCES supplier(supplier_id),
     total_price NUMERIC(14,2) NOT NULL CHECK (total_price > 0),
-    valid_until DATE,
+    valid_until DATE NOT NULL,
+    delivery_days INT CHECK (delivery_days > 0),
+    note VARCHAR(300),
     is_selected BOOLEAN NOT NULL DEFAULT FALSE,
+    -- teklifi giren tedarikçi kullanıcısı
+    created_by INT REFERENCES app_user(user_id),
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
@@ -162,17 +183,20 @@ CREATE TABLE approval_step (
     comment TEXT,
     decided_at TIMESTAMP,
     UNIQUE (request_id, level_id),
-    CHECK (decision IN ('PENDING', 'APPROVED', 'REJECTED'))
+    -- RETURNED: onaycı talebi satın almaya geri gönderdi
+    CHECK (decision IN ('PENDING', 'APPROVED', 'REJECTED', 'RETURNED'))
 );
 
--- talep durum değişikliklerinin kaydı (audit log)
+-- talep geçmişi (audit log): durum değişiklikleri ve diğer işlemler (teklif, onay adımı ...)
+-- note boşsa ekranda durum değişikliğinden açıklama üretilir (v_request_history)
 CREATE TABLE request_log (
     log_id SERIAL PRIMARY KEY,
     request_id INT NOT NULL REFERENCES purchase_request(request_id) ON DELETE CASCADE,
     old_status VARCHAR(12),
     new_status VARCHAR(12) NOT NULL,
     changed_by INT REFERENCES app_user(user_id),
-    changed_at TIMESTAMP NOT NULL DEFAULT now()
+    changed_at TIMESTAMP NOT NULL DEFAULT now(),
+    note VARCHAR(300)
 );
 
 

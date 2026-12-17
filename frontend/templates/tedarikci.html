@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}Supplier Quote Portal - ÇÜ{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-0 fw-bold">Supplier Quote Portal</h3>
+        <small class="text-muted" id="companyInfo"></small>
+    </div>
+</div>
+
+<div class="alert alert-secondary small">
+    Below are the requests that the procurement unit opened for quotes. You can send or update your quote until the
+    quote deadline. Quotes of other companies are not shown to you, and the procurement unit selects the quote.
+</div>
+
+<h6 class="fw-bold mb-3">Requests Open for Quotes</h6>
+<div id="openRequests"></div>
+
+<div class="card shadow-sm border-0 mt-4">
+    <div class="card-header bg-white py-3">
+        <h6 class="mb-0 fw-bold">My Previous Quotes</h6>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Request No</th>
+                    <th>Title</th>
+                    <th>Our Quote</th>
+                    <th>Result</th>
+                </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const supplierUser = getCurrentUser();
+
+    const resultBadges = {
+        SELECTED: '<span class="badge bg-success">Selected</span>',
+        NOT_SELECTED: '<span class="badge bg-secondary">Not selected</span>',
+        WAITING: '<span class="badge bg-warning text-dark">Under review</span>'
+    };
+
+    // geçerlilik tarihi bugünden önce olamaz (yyyy-mm-dd)
+    function today() {
+        return new Date().toISOString().slice(0, 10);
+    }
+
+    function formatDate(d) {
+        return d ? new Date(d).toLocaleDateString('en-GB') : '-';
+    }
+
+    // GET /api/supplier/{user_id}/requests -> açık talepler + sadece bu firmanın teklifleri
+    async function loadPortal() {
+        let data;
+        try {
+            data = await apiGet(`/supplier/${supplierUser.user_id}/requests`);
+        } catch (err) {
+            document.getElementById('openRequests').innerHTML =
+                `<div class="alert alert-danger">Requests could not be loaded: ${err.message}</div>`;
+            return;
+        }
+        document.getElementById('companyInfo').textContent = `${data.company} - Contact: ${data.contact}`;
+        renderOpen(data.open_requests);
+        renderHistory(data.my_quotes);
+    }
+
+    function renderOpen(list) {
+        const box = document.getElementById('openRequests');
+        box.innerHTML = '';
+        if (list.length === 0) {
+            box.innerHTML = '<div class="text-muted small mb-3">There are no requests open for quotes at the moment.</div>';
+            return;
+        }
+
+        list.forEach(r => {
+            const q = r.my_quote;
+            const card = document.createElement('div');
+            card.className = 'card shadow-sm border-0 mb-3';
+            card.innerHTML = `
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <span class="fw-bold">${r.request_no}</span> - <span class="fw-semibold">${r.title}</span>
+                            <div class="small text-muted">${r.department}</div>
+                        </div>
+                        <div class="text-end small">
+                            Quote deadline<br><span class="fw-bold text-danger">${formatDate(r.quote_deadline)}</span>
+                        </div>
+                    </div>
+                    <div class="small mt-2"><b>${r.quantity} computer(s)</b>, each with: ${r.parts}</div>
+                    ${q ? `<div class="alert alert-success py-1 px-2 small mt-2 mb-0">
+                              Your quote: <b>${q.price.toLocaleString('en-US')} ₺</b>
+                              ${q.delivery_days ? ` - delivery in ${q.delivery_days} days` : ''}
+                              (you can update it until the deadline)</div>` : ''}
+                    <form class="row g-2 mt-2" data-request="${r.request_id}">
+                        <div class="col-md-3">
+                            <label class="form-label small mb-0">Total Price (₺, incl. VAT)</label>
+                            <input type="number" class="form-control form-control-sm" name="price" min="1" step="0.01"
+                                   value="${q ? q.price : ''}" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-0">Delivery (days)</label>
+                            <input type="number" class="form-control form-control-sm" name="delivery_days" min="1"
+                                   value="${q && q.delivery_days ? q.delivery_days : ''}">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-0">Valid Until</label>
+                            <input type="date" class="form-control form-control-sm" name="valid_until" min="${today()}"
+                                   value="${q && q.valid_until ? q.valid_until : ''}" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-0">Note</label>
+                            <input type="text" class="form-control form-control-sm" name="note" maxlength="300"
+                                   value="${q && q.note ? q.note : ''}">
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button type="submit" class="btn btn-sm btn-primary w-100">${q ? 'Update Quote' : 'Send Quote'}</button>
+                        </div>
+                    </form>
+                    <div class="small mt-2 d-none" data-msg="${r.request_id}"></div>
+                </div>`;
+            box.appendChild(card);
+        });
+
+        box.querySelectorAll('form').forEach(f => f.addEventListener('submit', sendQuote));
+    }
+
+    // POST /api/requests/{id}/quotes -> firma adı backend'de kullanıcının hesabından alınır
+    async function sendQuote(e) {
+        e.preventDefault();
+        const f = e.target;
+        const requestId = f.dataset.request;
+        const msg = document.querySelector(`[data-msg="${requestId}"]`);
+        try {
+            await apiPost(`/requests/${requestId}/quotes`, {
+                user_id: supplierUser.user_id,
+                price: parseFloat(f.price.value),
+                delivery_days: f.delivery_days.value ? parseInt(f.delivery_days.value) : null,
+                valid_until: f.valid_until.value,
+                note: f.note.value || null
+            });
+            await loadPortal();
+        } catch (err) {
+            msg.className = 'small mt-2 text-danger';
+            msg.textContent = 'The quote could not be sent: ' + err.message;
+        }
+    }
+
+    function renderHistory(list) {
+        const body = document.getElementById('historyBody');
+        body.innerHTML = '';
+        if (list.length === 0) {
+            body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">You have not sent any quotes yet.</td></tr>';
+            return;
+        }
+        list.forEach(q => {
+            body.innerHTML += `
+                <tr>
+                    <td class="fw-bold">${q.request_no}</td>
+                    <td>${q.title}</td>
+                    <td>${q.price.toLocaleString('en-US')} ₺</td>
+                    <td>${resultBadges[q.result]}</td>
+                </tr>`;
+        });
+    }
+
+    loadPortal();
+</script>
+{% endblock %}

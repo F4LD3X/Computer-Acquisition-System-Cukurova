@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 
-{% block title %}Onay & Teklif Paneli - ÇÜ{% endblock %}
+{% block title %}Approvals & Quotes - ÇÜ{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h3 class="mb-0 fw-bold">Satın Alma Talepleri ve Onay İş Akışı</h3>
-        <small class="text-muted">Çok aşamalı bütçe onayı ve tedarikçi teklif karşılaştırma yönetimi</small>
+        <h3 class="mb-0 fw-bold">Purchase Requests and Approval Workflow</h3>
+        <small class="text-muted">Multi-stage budget approval and supplier quote comparison</small>
     </div>
-    <a href="/configurator" class="btn btn-primary fw-semibold">+ Yeni Donanım Talebi</a>
+    <a href="/configurator" class="btn btn-primary fw-semibold requester-link">+ New Hardware Request</a>
 </div>
 
 <!-- Özet Kartları -->
@@ -16,7 +16,7 @@
     <div class="col-md-4">
         <div class="card border-0 shadow-sm border-start border-4 border-primary">
             <div class="card-body">
-                <small class="text-muted fw-bold">AKTİF TALEPLER</small>
+                <small class="text-muted fw-bold">ACTIVE REQUESTS</small>
                 <h3 class="mb-0 mt-1" id="statTotal">0</h3>
             </div>
         </div>
@@ -24,7 +24,7 @@
     <div class="col-md-4">
         <div class="card border-0 shadow-sm border-start border-4 border-warning">
             <div class="card-body">
-                <small class="text-muted fw-bold">ONAY BEKLEYEN</small>
+                <small class="text-muted fw-bold">WAITING FOR APPROVAL</small>
                 <h3 class="mb-0 mt-1" id="statPending">0</h3>
             </div>
         </div>
@@ -32,28 +32,50 @@
     <div class="col-md-4">
         <div class="card border-0 shadow-sm border-start border-4 border-success">
             <div class="card-body">
-                <small class="text-muted fw-bold">ONAYLANAN TOPLAM BÜTÇE</small>
+                <small class="text-muted fw-bold">TOTAL APPROVED BUDGET</small>
                 <h3 class="mb-0 mt-1" id="statApprovedBudget">0 ₺</h3>
             </div>
         </div>
     </div>
 </div>
 
+<!-- Birim bütçeleri (GET /api/budgets): onaylanan, onayda bekleyen ve kalan -->
+<!-- talep eden ve birim müdürü sadece kendi birimini görür -->
+<div class="card shadow-sm border-0 mb-4 d-none" id="budgetCard">
+    <div class="card-header bg-white py-3">
+        <h6 class="mb-0 fw-bold" id="budgetTitle">Department Budgets</h6>
+    </div>
+    <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+            <tr>
+                <th>Department</th>
+                <th>Yearly Budget</th>
+                <th>Approved (Reserved)</th>
+                <th>Waiting in Approval</th>
+                <th>Available</th>
+                <th style="width: 25%">Usage</th>
+            </tr>
+        </thead>
+        <tbody id="budgetBody"></tbody>
+    </table>
+</div>
+
 <!-- Talepler Tablosu -->
 <div class="card shadow-sm border-0">
     <div class="card-header bg-white py-3">
-        <h6 class="mb-0 fw-bold">Kurumsal Talep Listesi</h6>
+        <h6 class="mb-0 fw-bold">Institutional Request List</h6>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
-                    <th>Talep No</th>
-                    <th>Başlık & Donanım Özeti</th>
-                    <th>Toplam Tutar</th>
-                    <th>Mevcut Onay Aşaması</th>
-                    <th>Durum</th>
-                    <th class="text-end">İşlemler</th>
+                    <th>Request No</th>
+                    <th>Title & Hardware Summary</th>
+                    <th>Estimated Amount</th>
+                    <th>Quote Amount</th>
+                    <th>Current Stage</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody id="requestsTableBody">
@@ -65,38 +87,107 @@
 
 <!-- Tedarikçi Teklif Karşılaştırma Modalı -->
 <div class="modal fade" id="quoteModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl">
         <div class="modal-content">
             <div class="modal-header bg-dark text-white">
-                <h5 class="modal-title" id="quoteModalTitle">Tedarikçi Teklifleri</h5>
+                <h5 class="modal-title" id="quoteModalTitle">Supplier Quotes</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <!-- Yeni Teklif Ekleme Formu -->
-                <form id="addQuoteForm" class="row g-2 mb-4 bg-light p-3 rounded border">
-                    <input type="hidden" id="modalRequestId">
-                    <div class="col-md-5">
-                        <input type="text" class="form-control" id="supplierName" placeholder="Tedarikçi Firma Adı" required>
-                    </div>
-                    <div class="col-md-4">
-                        <input type="number" class="form-control" id="quotePrice" placeholder="Teklif Tutarı (₺)" required>
+                <!-- Teklifleri tedarikçiler portaldan verir, Satın Alma dışındaki roller sadece görür -->
+                <div id="quoteInfo" class="alert alert-secondary small d-none"></div>
+                <input type="hidden" id="modalRequestId">
+
+                <!-- onaycı geri gönderdiyse sebebi -->
+                <div id="returnBox" class="alert alert-warning small d-none"></div>
+
+                <!-- Teklife açma (sadece Satın Alma) -->
+                <div id="rfqOpenBox" class="alert alert-info small d-none d-flex justify-content-between align-items-center">
+                    <span id="rfqOpenText"></span>
+                    <button class="btn btn-sm btn-outline-dark" onclick="closeRfq()">Close Quote Collection</button>
+                </div>
+                <form id="rfqForm" class="row g-2 mb-4 bg-light p-3 rounded border d-none">
+                    <div class="col-md-5 small">
+                        The request is opened to suppliers; registered companies can quote in the portal until the deadline.
                     </div>
                     <div class="col-md-3">
-                        <button type="submit" class="btn btn-primary w-100">Teklif Ekle</button>
+                        <label class="form-label small mb-0" for="rfqDeadline">Quote deadline</label>
+                        <input type="date" class="form-control form-control-sm" id="rfqDeadline" required>
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary btn-sm w-100">Open for Supplier Quotes</button>
                     </div>
                 </form>
 
-                <!-- Teklif Karşılaştırma Tablosu -->
+                <!-- Teklif seçildikten sonra onaya gönderme (sadece Satın Alma) -->
+                <div id="sendBox" class="alert alert-primary small d-none d-flex justify-content-between align-items-center">
+                    <span>A quote is selected. You can change the selection before sending it to approval; after that it cannot be changed.</span>
+                    <button class="btn btn-sm btn-primary" onclick="sendToApproval()">Send to Approval</button>
+                </div>
+
+                <!-- Teklif Karşılaştırma Tablosu (fark: katalog fiyatıyla tahmini tutara göre) -->
+                <div id="estimateText" class="small text-muted mb-2"></div>
                 <table class="table table-bordered">
                     <thead class="table-light">
                         <tr>
-                            <th>Tedarikçi Firma</th>
-                            <th>Teklif Tutarı</th>
-                            <th>Durum</th>
-                            <th>Seçim</th>
+                            <th>Supplier</th>
+                            <th>Quote Amount</th>
+                            <th>vs. Estimate</th>
+                            <th>Delivery</th>
+                            <th>Valid Until</th>
+                            <th>Note</th>
+                            <th>Selection</th>
                         </tr>
                     </thead>
                     <tbody id="quotesListBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Onaycının talebi Satın Almaya geri göndermesi -->
+<div class="modal fade" id="sendBackModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="sendBackTitle">Send Back to Procurement</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="sendBackForm">
+                <div class="modal-body">
+                    <p class="small text-muted" id="sendBackIntro"></p>
+                    <ul id="sendBackQuotes" class="small mb-3"></ul>
+                    <label class="form-label fw-semibold" for="sendBackComment" id="sendBackLabel">Reason for sending back</label>
+                    <textarea class="form-control" id="sendBackComment" rows="3" maxlength="300" required
+                              placeholder="E.g. The quote of İncehesap is cheaper, please select it"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning" id="sendBackSubmit">Send Back</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Talep geçmişi (GET /api/requests/{id}/history): kim, ne zaman, ne yaptı -->
+<div class="modal fade" id="historyModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title" id="historyTitle">Request History</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 140px">Date</th>
+                            <th style="width: 210px">User</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyBody"></tbody>
                 </table>
             </div>
         </div>
@@ -117,18 +208,40 @@
             const inbox = await apiGet(`/approvals/inbox/${currentUser.user_id}`);
             myInbox = inbox.map(r => r.request_id);
         } catch (err) {
-            alert('Talepler yüklenemedi: ' + err.message);
+            alert('Requests could not be loaded: ' + err.message);
         }
         renderTable();
+        loadBudgets();
+    }
+
+    function formatMoney(x) {
+        return `${x.toLocaleString('en-US')} ₺`;
+    }
+
+    // teklifin katalog tahminine göre farkı, örn. "+%25,6" (sınır %20, system_setting'den geliyor)
+    function diffText(diff) {
+        if (diff === null || diff === undefined) return '';
+        if (diff === 0) return 'same as estimate';
+        return `${Math.abs(diff).toLocaleString('en-US')}% ${diff > 0 ? 'above' : 'below'} estimate`;
+    }
+
+    function quoteCell(req) {
+        if (req.quoteAmount === null) {
+            return '<span class="small text-muted">No quote selected</span>';
+        }
+        const note = req.priceWarning
+            ? `<span class="badge bg-danger">⚠ ${diffText(req.quoteDiff)}</span>`
+            : `<span class="small text-muted">${diffText(req.quoteDiff)}</span>`;
+        return `<div class="fw-bold">${formatMoney(req.quoteAmount)}</div>${note}`;
     }
 
     const statusBadges = {
-        DRAFT: '<span class="badge bg-secondary">TASLAK</span>',
-        SUBMITTED: '<span class="badge bg-info text-dark">GÖNDERİLDİ</span>',
-        QUOTED: '<span class="badge bg-info text-dark">TEKLİF ALINDI</span>',
-        IN_APPROVAL: '<span class="badge bg-warning text-dark">ONAY BEKLİYOR</span>',
-        APPROVED: '<span class="badge bg-success">ONAYLANDI</span>',
-        REJECTED: '<span class="badge bg-danger">REDDEDİLDİ</span>'
+        DRAFT: '<span class="badge bg-secondary">DRAFT</span>',
+        SUBMITTED: '<span class="badge bg-info text-dark">WAITING FOR QUOTES</span>',
+        QUOTED: '<span class="badge bg-primary">QUOTE SELECTED</span>',
+        IN_APPROVAL: '<span class="badge bg-warning text-dark">IN APPROVAL</span>',
+        APPROVED: '<span class="badge bg-success">APPROVED</span>',
+        REJECTED: '<span class="badge bg-danger">REJECTED</span>'
     };
 
     function renderTable() {
@@ -149,19 +262,38 @@
             tr.innerHTML = `
                 <td class="fw-bold">${req.id}</td>
                 <td>
-                    <div class="fw-semibold">${req.title}</div>
+                    <div class="fw-semibold">${req.title}
+                        ${req.revisionOf ? `<span class="badge bg-light text-dark border ms-1">correction of REQ-${req.revisionOf}</span>` : ''}
+                    </div>
                     <small class="text-muted">${req.summary} — <i>${req.requester}</i></small>
                 </td>
-                <td class="fw-bold">${req.totalAmount.toLocaleString('tr-TR')} ₺</td>
-                <td><span class="small fw-semibold text-primary">${req.currentStage}</span></td>
+                <td class="text-muted">${formatMoney(req.estimatedAmount)}</td>
+                <td>${quoteCell(req)}</td>
+                <td>
+                    <span class="small fw-semibold text-primary">${req.currentStage}</span>
+                    ${req.returnNote ? `<div class="small text-danger">${req.returnNote}</div>` : ''}
+                    ${req.rejectNote ? `<div class="small text-danger">${req.rejectNote}</div>` : ''}
+                    ${req.revisedAs ? `<div class="small text-muted">Corrected and sent again as REQ-${req.revisedAs}</div>` : ''}
+                </td>
                 <td>${statusBadges[req.status] || req.status}</td>
                 <td class="text-end">
                     <button class="btn btn-sm btn-outline-secondary me-1" onclick="openQuotes(${index})">
-                        Teklifler (${req.quotes.length})
+                        Quotes (${req.quotes.length})
+                        ${req.quoteOpen ? '<span class="badge bg-info text-dark ms-1">Open for Quotes</span>' : ''}
+                        ${req.quoteExpired ? '<span class="badge bg-secondary ms-1">Deadline Passed</span>' : ''}
                     </button>
+                    <button class="btn btn-sm btn-outline-dark me-1" onclick="openHistory(${index})">History</button>
                     ${canDecide ? `
-                        <button class="btn btn-sm btn-success me-1" onclick="approveStep(${index})">Onayla</button>
-                        <button class="btn btn-sm btn-danger" onclick="rejectStep(${index})">Reddet</button>
+                        <div class="mt-1">
+                            <button class="btn btn-sm btn-success me-1" onclick="approveStep(${index})">Approve</button>
+                            <button class="btn btn-sm btn-danger me-1" onclick="rejectStep(${index})">Reject</button>
+                            <button class="btn btn-sm btn-outline-warning text-dark" onclick="openSendBack(${index}, 'return')">Send Back</button>
+                        </div>
+                    ` : ''}
+                    ${canRevise(req) ? `
+                        <div class="mt-1">
+                            <a class="btn btn-sm btn-outline-primary" href="/configurator?from=${req.request_id}">Edit and Send Again</a>
+                        </div>
                     ` : ''}
                 </td>
             `;
@@ -170,94 +302,307 @@
 
         document.getElementById('statTotal').textContent = allRequests.length;
         document.getElementById('statPending').textContent = pendingCount;
-        document.getElementById('statApprovedBudget').textContent = `${approvedBudget.toLocaleString('tr-TR')} ₺`;
+        document.getElementById('statApprovedBudget').textContent = `${approvedBudget.toLocaleString('en-US')} ₺`;
+    }
+
+    // reddedilen kendi talebini, daha önce düzeltilmediyse talep eden düzeltip yeniden gönderebilir
+    function canRevise(req) {
+        return req.status === 'REJECTED' && currentUser.role === 'REQUESTER'
+            && req.requesterId === currentUser.user_id && !req.revisedAs;
     }
 
     // Onay kararı (POST /api/requests/{id}/decision)
     // rol, sıra ve bütçe kontrolünü veritabanındaki trigger yapıyor
-    async function decide(index, approved) {
+    async function decide(index, approved, comment) {
         const req = allRequests[index];
         try {
             const res = await apiPost(`/requests/${req.request_id}/decision`, {
                 approver_id: currentUser.user_id,
-                approved: approved
+                approved: approved,
+                comment: comment || null
             });
             alert(res.message);
         } catch (err) {
-            alert('İşlem yapılamadı: ' + err.message);
+            alert('The action failed: ' + err.message);
         }
         await loadRequests();
     }
 
     window.approveStep = (index) => decide(index, true);
-    window.rejectStep = (index) => decide(index, false);
+    // red sebebi zorunlu, aynı pencere kullanılıyor
+    window.rejectStep = (index) => openSendBack(index, 'reject');
+
+    // Geri gönderme (POST /api/requests/{id}/send-back) ve red
+    // sıradaki onaycı başka bir teklif tercih ederse talebi sebebiyle Satın Almaya geri gönderir
+    const sendBackModal = new bootstrap.Modal(document.getElementById('sendBackModal'));
+    let sendBackIndex = null;
+    let sendBackMode = 'return';
+
+    window.openSendBack = function(index, mode) {
+        const req = allRequests[index];
+        sendBackIndex = index;
+        sendBackMode = mode;
+        const reject = mode === 'reject';
+        document.getElementById('sendBackTitle').textContent = `${req.id} - ${reject ? 'Reject Request' : 'Send Back to Procurement'}`;
+        document.getElementById('sendBackIntro').textContent = reject
+            ? 'The request is rejected and closed. The requester sees the reason and can correct the request and send it again as a new request.'
+            : 'The request goes back to procurement and the earlier approvals are reset. Procurement selects another quote and sends the request to approval again.';
+        document.getElementById('sendBackLabel').textContent = reject ? 'Reason for rejection' : 'Reason for sending back';
+        const btn = document.getElementById('sendBackSubmit');
+        btn.textContent = reject ? 'Reject' : 'Send Back';
+        btn.className = reject ? 'btn btn-danger' : 'btn btn-warning';
+        document.getElementById('sendBackComment').placeholder = reject
+            ? 'E.g. This configuration is too strong for the course, please send it again without a graphics card.'
+            : 'E.g. The quote of İncehesap is cheaper, please select it';
+        document.getElementById('sendBackComment').value = '';
+        // onaycı teklifleri burada da görsün
+        document.getElementById('sendBackQuotes').innerHTML = req.quotes.map(q =>
+            `<li>${q.supplier}: ${q.price.toLocaleString('en-US')} ₺ ${q.selected ? '<b>(selected)</b>' : ''}</li>`
+        ).join('');
+        sendBackModal.show();
+    };
+
+    document.getElementById('sendBackForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const req = allRequests[sendBackIndex];
+        const comment = document.getElementById('sendBackComment').value.trim();
+        if (sendBackMode === 'reject') {
+            sendBackModal.hide();
+            await decide(sendBackIndex, false, comment);
+            return;
+        }
+        try {
+            const res = await apiPost(`/requests/${req.request_id}/send-back`, {
+                approver_id: currentUser.user_id,
+                comment: comment
+            });
+            sendBackModal.hide();
+            alert(res.message);
+        } catch (err) {
+            alert('The request could not be sent back: ' + err.message);
+        }
+        await loadRequests();
+    });
+
+    // Talep geçmişi
+    const historyModal = new bootstrap.Modal(document.getElementById('historyModal'));
+    const roleShort = {
+        REQUESTER: 'Requester', PROCUREMENT: 'Procurement', IT_LEAD: 'IT Lead', DEPT_MANAGER: 'Dept. Manager',
+        FINANCE: 'Finance', GENERAL_MANAGER: 'General Manager', SUPPLIER: 'Supplier', ADMIN: 'Administrator'
+    };
+
+    window.openHistory = async function(index) {
+        const req = allRequests[index];
+        document.getElementById('historyTitle').textContent = `${req.id} - Request History`;
+        const body = document.getElementById('historyBody');
+        body.innerHTML = '';
+        try {
+            const rows = await apiGet(`/requests/${req.request_id}/history`);
+            rows.forEach(r => {
+                const who = r.user_name
+                    ? `${r.company || r.user_name} <span class="text-muted small">(${roleShort[r.user_role] || r.user_role})</span>`
+                    : '<span class="text-muted">System (sample data)</span>';
+                body.innerHTML += `
+                    <tr>
+                        <td class="small">${new Date(r.changed_at).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})}</td>
+                        <td class="small">${who}</td>
+                        <td class="small">${r.action}</td>
+                    </tr>`;
+            });
+        } catch (err) {
+            body.innerHTML = `<tr><td colspan="3" class="text-danger">History could not be loaded: ${err.message}</td></tr>`;
+        }
+        historyModal.show();
+    };
+
+    // Birim bütçeleri
+    async function loadBudgets() {
+        let rows = [];
+        try {
+            rows = await apiGet(`/budgets?user_id=${currentUser.user_id}`);
+        } catch (err) {
+            return;
+        }
+        if (rows.length === 0) return;
+        document.getElementById('budgetCard').classList.remove('d-none');
+        document.getElementById('budgetTitle').textContent = `Department Budgets (${rows[0].fiscal_year})`;
+        const body = document.getElementById('budgetBody');
+        body.innerHTML = '';
+        rows.forEach(b => {
+            const usedPct = b.total_amount ? Math.round(b.reserved_amount * 100 / b.total_amount) : 0;
+            const pendingPct = b.total_amount ? Math.round(b.pending_amount * 100 / b.total_amount) : 0;
+            body.innerHTML += `
+                <tr>
+                    <td class="fw-semibold">${b.department}</td>
+                    <td>${formatMoney(b.total_amount)}</td>
+                    <td>${formatMoney(b.reserved_amount)}</td>
+                    <td>${formatMoney(b.pending_amount)}</td>
+                    <td class="fw-bold ${b.available_amount < b.total_amount * 0.1 ? 'text-danger' : 'text-success'}">${formatMoney(b.available_amount)}</td>
+                    <td>
+                        <div class="progress" style="height: 10px" title="approved ${usedPct}%, in approval ${pendingPct}%">
+                            <div class="progress-bar bg-success" style="width: ${usedPct}%"></div>
+                            <div class="progress-bar bg-warning" style="width: ${pendingPct}%"></div>
+                        </div>
+                    </td>
+                </tr>`;
+        });
+    }
 
     const quoteModal = new bootstrap.Modal(document.getElementById('quoteModal'));
 
+    // Teklifleri tedarikçi firmalar kendi hesaplarıyla portaldan verir (tedarikci.html)
+    // Satın Alma talebi teklife açar ve gelen tekliflerden birini seçer, diğer roller sadece görür
+    // (backend ve veritabanı da aynı kontrolü yapıyor)
+    // onaya gönderilen talepte teklif seçimi kilitlenir, onaycılar kesin fiyatı onaylar
+    function canManageQuotes(req) {
+        return currentUser.role === 'PROCUREMENT' && ['SUBMITTED', 'QUOTED'].includes(req.status);
+    }
+
+    function formatDate(d) {
+        return d ? new Date(d).toLocaleDateString('en-GB') : '-';
+    }
+
     window.openQuotes = function(index) {
         document.getElementById('modalRequestId').value = index;
-        document.getElementById('quoteModalTitle').textContent = `${allRequests[index].id} - Tedarikçi Teklifleri`;
+        document.getElementById('quoteModalTitle').textContent = `${allRequests[index].id} - Supplier Quotes`;
         renderQuotes(index);
         quoteModal.show();
     };
 
     function renderQuotes(reqIndex) {
         const req = allRequests[reqIndex];
+        const manage = canManageQuotes(req);
+
+        // üstteki bilgi kutusu ve teklife açma formu
+        const info = document.getElementById('quoteInfo');
+        if (currentUser.role !== 'PROCUREMENT') {
+            info.textContent = 'Quotes are sent by the suppliers with their own accounts and selected by the procurement unit. You can only view them.';
+            info.classList.remove('d-none');
+        } else if (req.status === 'IN_APPROVAL') {
+            info.textContent = 'The request was sent to approval, so the selected quote cannot be changed.';
+            info.classList.remove('d-none');
+        } else if (!manage) {
+            info.textContent = 'This request is closed, so it cannot be opened for quotes and no quote can be selected.';
+            info.classList.remove('d-none');
+        } else {
+            info.classList.add('d-none');
+        }
+
+        const returnBox = document.getElementById('returnBox');
+        returnBox.classList.toggle('d-none', !req.returnNote);
+        returnBox.innerHTML = `<b>Sent back by the approver</b> - ${req.returnNote || ''}`
+            + (manage ? '<br>Select another quote (or open the request for quotes again) and send it to approval again.' : '');
+
+        // son gün geçtiyse "teklife açık" yazmaz, süre doldu bilgisi çıkar
+        const openBox = document.getElementById('rfqOpenBox');
+        openBox.classList.toggle('d-none', !req.quoteOpen && !req.quoteExpired);
+        document.getElementById('rfqOpenText').innerHTML = req.quoteOpen
+            ? `<b>Open for quotes</b> - quote deadline ${formatDate(req.quoteDeadline)}. Suppliers are sending quotes in the portal.`
+            : `<b>Quote deadline passed</b> on ${formatDate(req.quoteDeadline)}. Select a quote or open the request again with a new deadline.`;
+        openBox.classList.toggle('alert-info', req.quoteOpen);
+        openBox.classList.toggle('alert-secondary', !req.quoteOpen);
+        openBox.querySelector('button').classList.toggle('d-none', !manage || !req.quoteOpen);
+
+        const rfqForm = document.getElementById('rfqForm');
+        // teklif seçildiyse teklif toplama bitmiştir, onaycı geri göndermediyse tekrar açılmaz
+        const hasSelected = req.quotes.some(q => q.selected);
+        rfqForm.classList.toggle('d-none', !manage || req.quoteOpen || (hasSelected && !req.returnNote));
+        document.getElementById('sendBox').classList.toggle('d-none', !(manage && req.status === 'QUOTED'));
+        const nextWeek = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+        document.getElementById('rfqDeadline').value = nextWeek.toISOString().slice(0, 10);
+
         const qBody = document.getElementById('quotesListBody');
         qBody.innerHTML = '';
+        document.getElementById('estimateText').textContent = '';
 
         if (req.quotes.length === 0) {
-            qBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Henüz tedarikçi teklifi girilmemiş.</td></tr>';
+            qBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No supplier quotes yet.</td></tr>';
             return;
         }
 
         const minPrice = Math.min(...req.quotes.map(q => q.price));
+        document.getElementById('estimateText').textContent =
+            `Estimated amount with catalogue prices: ${formatMoney(req.estimatedAmount)}. Quotes that differ from the estimate by more than ${req.diffLimit}% are shown in red.`;
 
         req.quotes.forEach(q => {
             const isCheapest = q.price === minPrice;
+            const diff = Math.round((q.price - req.estimatedAmount) * 1000 / req.estimatedAmount) / 10;
+            let selectCell = '-';
+            if (q.selected) {
+                selectCell = '<span class="badge bg-success">Selected</span>';
+            } else if (q.expired) {
+                // süresi dolan teklif seçilemez
+                selectCell = '<span class="badge bg-secondary">Expired</span>';
+            } else if (manage) {
+                selectCell = `<button class="btn btn-sm btn-outline-success text-nowrap" onclick="selectQuote(${reqIndex}, ${q.quote_id})">Select</button>`;
+            }
             qBody.innerHTML += `
                 <tr class="${q.selected ? 'table-success' : ''}">
-                    <td class="fw-semibold">${q.supplier} ${isCheapest ? '<span class="badge bg-info text-dark ms-1">En Uygun</span>' : ''}</td>
-                    <td>${q.price.toLocaleString('tr-TR')} ₺</td>
-                    <td>${q.selected ? '<span class="badge bg-success">Seçili Teklif</span>' : '-'}</td>
-                    <td>
-                        <button class="btn btn-sm btn-outline-success" onclick="selectQuote(${reqIndex}, ${q.quote_id})">Bunu Seç</button>
-                    </td>
+                    <td class="fw-semibold">${q.supplier} ${isCheapest ? '<span class="badge bg-info text-dark ms-1">Cheapest</span>' : ''}</td>
+                    <td>${q.price.toLocaleString('en-US')} ₺</td>
+                    <td class="small ${Math.abs(diff) >= req.diffLimit ? 'text-danger fw-bold' : 'text-muted'}">${diffText(diff)}</td>
+                    <td>${q.delivery_days ? q.delivery_days + ' days' : '-'}</td>
+                    <td class="${q.expired ? 'text-danger' : ''}">${formatDate(q.valid_until)}</td>
+                    <td class="small">${q.note || '-'}</td>
+                    <td>${selectCell}</td>
                 </tr>
             `;
         });
     }
 
-    // Teklif seçimi (POST /api/quotes/{id}/select) -> talep tutarı teklif tutarı olur
+    // Teklif seçimi (POST /api/quotes/{id}/select) -> talep tutarı teklif tutarı olur, teklif toplama kapanır
     window.selectQuote = async function(reqIndex, quoteId) {
         try {
             await apiPost(`/quotes/${quoteId}/select?user_id=${currentUser.user_id}`);
         } catch (err) {
-            alert('Teklif seçilemedi: ' + err.message);
+            alert('The quote could not be selected: ' + err.message);
         }
         await loadRequests();
         renderQuotes(reqIndex);
     };
 
-    // Yeni teklif (POST /api/requests/{id}/quotes)
-    document.getElementById('addQuoteForm').addEventListener('submit', async (e) => {
+    // Teklife açma (POST /api/requests/{id}/quotes/open)
+    document.getElementById('rfqForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const reqIndex = document.getElementById('modalRequestId').value;
         const req = allRequests[reqIndex];
-
         try {
-            await apiPost(`/requests/${req.request_id}/quotes`, {
-                supplier: document.getElementById('supplierName').value,
-                price: parseFloat(document.getElementById('quotePrice').value),
-                user_id: currentUser.user_id
+            await apiPost(`/requests/${req.request_id}/quotes/open`, {
+                user_id: currentUser.user_id,
+                deadline: document.getElementById('rfqDeadline').value
             });
-            e.target.reset();
         } catch (err) {
-            alert('Teklif eklenemedi: ' + err.message);
+            alert('The request could not be opened for quotes: ' + err.message);
         }
         await loadRequests();
         renderQuotes(reqIndex);
     });
+
+    // Onaya gönderme (POST /api/requests/{id}/send-to-approval) -> onay seviyeleri seçilen teklif tutarına göre oluşur
+    window.sendToApproval = async function() {
+        const reqIndex = document.getElementById('modalRequestId').value;
+        const req = allRequests[reqIndex];
+        try {
+            await apiPost(`/requests/${req.request_id}/send-to-approval?user_id=${currentUser.user_id}`);
+        } catch (err) {
+            alert('The request could not be sent to approval: ' + err.message);
+        }
+        await loadRequests();
+        renderQuotes(reqIndex);
+    };
+
+    // Teklif toplamayı kapatma (POST /api/requests/{id}/quotes/close)
+    window.closeRfq = async function() {
+        const reqIndex = document.getElementById('modalRequestId').value;
+        const req = allRequests[reqIndex];
+        try {
+            await apiPost(`/requests/${req.request_id}/quotes/close?user_id=${currentUser.user_id}`);
+        } catch (err) {
+            alert('Quote collection could not be closed: ' + err.message);
+        }
+        await loadRequests();
+        renderQuotes(reqIndex);
+    };
 
     loadRequests();
 </script>

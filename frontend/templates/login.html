@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Giriş Yap - ÇÜ Acquisition System</title>
+    <title>Login - ÇÜ Acquisition System</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
@@ -15,30 +15,38 @@
             <div class="card shadow border-0">
                 <div class="card-header bg-dark text-white text-center py-3">
                     <h5 class="mb-0">ÇÜ | Computer Acquisition System</h5>
-                    <small class="text-secondary">Kurumsal Donanım Talep ve Onay Portalı</small>
+                    <small class="text-secondary">Institutional Hardware Request and Approval Portal</small>
                 </div>
                 <div class="card-body p-4">
                     <form id="loginForm">
                         <div class="mb-3">
-                            <label for="emailInput" class="form-label fw-semibold">Kurumsal E-posta</label>
+                            <label for="emailInput" class="form-label fw-semibold">E-mail</label>
                             <input type="email" class="form-control" id="emailInput" value="mehmet.yilmaz@cu.edu.tr" list="demoUsers" required>
                             <!-- Demo kullanıcılar (rol veritabanından geliyor) -->
                             <datalist id="demoUsers">
-                                <option value="mehmet.yilmaz@cu.edu.tr">Talep Eden (Requester)</option>
-                                <option value="satinalma@cu.edu.tr">Satın Alma (Procurement)</option>
-                                <option value="it.lead@cu.edu.tr">IT Systems Lead (1. Onay)</option>
-                                <option value="bm.mudur@cu.edu.tr">Birim Müdürü (2. Onay)</option>
-                                <option value="finans@cu.edu.tr">Finans Direktörü (3. Onay)</option>
-                                <option value="genel.mudur@cu.edu.tr">Genel Müdür (4. Onay)</option>
+                                <option value="mehmet.yilmaz@cu.edu.tr">Requester</option>
+                                <option value="satinalma@cu.edu.tr">Procurement</option>
+                                <option value="it.lead@cu.edu.tr">IT Systems Lead (1st approval)</option>
+                                <option value="bm.mudur@cu.edu.tr">Department Manager (2nd approval)</option>
+                                <option value="finans@cu.edu.tr">Finance Director (3rd approval)</option>
+                                <option value="genel.mudur@cu.edu.tr">General Manager (4th approval)</option>
+                                <option value="vatan@tedarikci.com">Supplier (Vatan Kurumsal)</option>
+                                <option value="admin@cu.edu.tr">System Administrator (catalogue and rules)</option>
                             </datalist>
                         </div>
+                        <div id="loginInfo" class="alert alert-success py-2 d-none"></div>
                         <div id="loginError" class="alert alert-danger py-2 d-none"></div>
                         <div class="mb-4">
-                            <label for="passwordInput" class="form-label fw-semibold">Şifre</label>
+                            <label for="passwordInput" class="form-label fw-semibold">Password</label>
                             <input type="password" class="form-control" id="passwordInput" value="123456" required>
                         </div>
-                        <button type="submit" class="btn btn-primary w-100 fw-semibold">Sisteme Giriş Yap</button>
+                        <button type="submit" class="btn btn-primary w-100 fw-semibold">Log In</button>
                     </form>
+                    <hr>
+                    <p class="small text-muted text-center mb-0">
+                        Are you a supplier? If you are quoting for the first time,
+                        <a href="/supplier-register" class="fw-semibold">register your company</a>.
+                    </p>
                 </div>
             </div>
         </div>
@@ -49,13 +57,25 @@
 <script>
     // Rol isimleri (veritabanındaki app_user.role -> ekranda görünen)
     const roleNames = {
-        REQUESTER: 'Talep Eden (Requester)',
-        PROCUREMENT: 'Satın Alma (Procurement)',
-        IT_LEAD: 'IT Systems Lead (1. Onay)',
-        DEPT_MANAGER: 'Department Manager (2. Onay)',
-        FINANCE: 'Finance Director (3. Onay)',
-        GENERAL_MANAGER: 'General Manager (4. Onay)'
+        REQUESTER: 'Requester',
+        PROCUREMENT: 'Procurement',
+        IT_LEAD: 'IT Systems Lead (1st approval)',
+        DEPT_MANAGER: 'Department Manager (2nd approval)',
+        FINANCE: 'Finance Director (3rd approval)',
+        GENERAL_MANAGER: 'General Manager (4th approval)',
+        SUPPLIER: 'Supplier',
+        ADMIN: 'System Administrator'
     };
+
+    // firma kaydından sonra buraya e-posta ile dönülüyor
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('kayit') === 'ok') {
+        document.getElementById('emailInput').value = params.get('email') || '';
+        document.getElementById('passwordInput').value = '';
+        const info = document.getElementById('loginInfo');
+        info.textContent = 'Your company is registered. You can log in with your e-mail and password.';
+        info.classList.remove('d-none');
+    }
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -68,15 +88,23 @@
                 password: document.getElementById('passwordInput').value
             });
             localStorage.setItem('currentUser', JSON.stringify(user));
-            localStorage.setItem('userRole', `${user.full_name} - ${roleNames[user.role] || user.role}`);
+            if (user.role === 'SUPPLIER') {
+                localStorage.setItem('userRole', `${user.company} - Supplier`);
+            } else {
+                localStorage.setItem('userRole', `${user.full_name} - ${roleNames[user.role] || user.role}`);
+            }
 
-            if (user.role === 'REQUESTER') {
+            if (user.role === 'SUPPLIER') {
+                window.location.href = '/supplier-portal';
+            } else if (user.role === 'REQUESTER') {
                 window.location.href = '/configurator';
+            } else if (user.role === 'ADMIN') {
+                window.location.href = '/admin';
             } else {
                 window.location.href = '/dashboard';
             }
         } catch (err) {
-            errorBox.textContent = 'Giriş başarısız: ' + err.message;
+            errorBox.textContent = 'Login failed: ' + err.message;
             errorBox.classList.remove('d-none');
         }
     });
